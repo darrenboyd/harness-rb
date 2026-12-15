@@ -1,0 +1,10 @@
+# Settings for the harness as a whole. A project's own settings are on its Project record.
+shared:
+  # All model spend, across every project, in a calendar month.
+  monthly_budget_usd: 25
+  # Whether the scheduled job may open and refresh pull requests. Off except where it is deployed:
+  # a job worked on a development machine attempts and records, and pushes nothing.
+  scheduled_job_pushes: false
+
+production:
+  scheduled_job_pushes: true

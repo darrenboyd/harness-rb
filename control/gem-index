@@ -1,0 +1,99 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Keep a copy of the RubyGems index up to date, and hand it to a worker container.
+#
+#   control/gem-index <container>     # update the copy, then put it where bundler in the container looks
+#
+# Before bundler can answer anything it needs the index's `versions` file: every gem and its
+# versions, about 24 MB. A fresh container has none, so every detection and every attempt
+# downloaded all of it, through the workers' proxy. The file only grows at its end, and bundler
+# knows how to fetch just what was added, if it is given a copy to start from.
+#
+# This is the trusted side. The copy is kept with the harness's data, and only this script
+# writes it: it asks RubyGems for what was added since last time, and keeps the result only if
+# it matches the digest RubyGems publishes for the whole file. Each container gets its own copy
+# of that file. Nothing a container does to its copy comes back. Bundler in the container checks
+# the file against the same digest before using it, and fetches the rest itself.
+#
+# None of this may stop the work: if the copy can't be updated or handed over, this says so and
+# exits normally, and bundler downloads the index as it always did.
+
+require "net/http"
+require "digest"
+require "base64"
+require "fileutils"
+require "open3"
+
+module GemIndex
+  URL = URI("https://index.rubygems.org/versions")
+  # Where bundler keeps what it has fetched from https://rubygems.org/: a directory named for
+  # the source (Bundler::Source::Rubygems::Remote#cache_slug). A Gemfile with another source
+  # doesn't look here, and downloads its index in full as before.
+  SLUG = "rubygems.org.443.#{Digest::MD5.hexdigest("rubygems.org.443./")}"
+  IN_CONTAINER = "/home/worker/.bundle/cache/compact_index/#{SLUG}"
+
+  module_function
+
+  def path = File.join(ENV.fetch("HARNESS_DATA") { File.expand_path("..", __dir__) }, "cache", "rubygems-versions")
+
+  # Bring the copy at `path` up to date. `get` makes one request and returns [status, body,
+  # sha-256 digest of the whole file as RubyGems has it]. Returns what was done, in words.
+  def update(path, get: method(:request))
+    FileUtils.mkdir_p(File.dirname(path))
+    size = File.size?(path)
+    if size
+      # Ask from the last byte held, so the range is never empty. 206 means "here is the rest".
+      status, body, digest = get.call(size - 1)
+      if status == 206 && digest
+        tail = body.byteslice(1..) || ""
+        if Digest::SHA256.file(path).update(tail).base64digest == digest
+          File.open(path, "ab") { |f| f.write(tail) }
+          return "fetched #{tail.bytesize} bytes added since last time"
+        end
+      end
+      # Anything else: the file was rebuilt on the server, or the copy is damaged. Start again.
+    end
+    status, body, digest = get.call(nil)
+    raise "RubyGems answered #{status}" unless status == 200
+    raise "what arrived doesn't match the digest RubyGems gave for it" unless digest && Digest::SHA256.base64digest(body) == digest
+    File.binwrite("#{path}.new", body)
+    File.rename("#{path}.new", path)
+    "downloaded all #{body.bytesize} bytes#{size ? ": the copy held couldn't be added to" : ""}"
+  end
+
+  def request(from)
+    http = Net::HTTP.new(URL.host, URL.port)
+    http.use_ssl = true
+    http.open_timeout = 15
+    http.read_timeout = 60 # a connection that goes quiet fails; a slow one keeps going
+    headers = { "User-Agent" => "harness" }
+    headers["Range"] = "bytes=#{from}-" if from
+    response = http.get(URL.path, headers)
+    digest = (response["Repr-Digest"] || response["Digest"]).to_s[/sha-256="?:?([A-Za-z0-9+\/=]+)/, 1]
+    [response.code.to_i, response.body, digest]
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  container = ARGV.fetch(0) { abort "usage: control/gem-index <container>" }
+  path = GemIndex.path
+  begin
+    warn "gem index: #{GemIndex.update(path)}"
+  rescue StandardError => e
+    warn "gem index: couldn't update the copy (#{e.message})#{File.size?(path) ? "; handing over the one held" : ""}"
+  end
+  exit unless File.size?(path)
+
+  commands = [
+    ["docker", "exec", container, "mkdir", "-p", GemIndex::IN_CONTAINER],
+    ["docker", "cp", path, "#{container}:#{GemIndex::IN_CONTAINER}/versions"],
+    ["docker", "exec", "-u", "root", container, "chown", "-R", "worker:worker", "/home/worker/.bundle"]
+  ]
+  commands.each do |command|
+    out, status = Open3.capture2e(*command)
+    next if status.success?
+    warn "gem index: couldn't hand the copy to #{container}; bundler will download it (#{out.strip.lines.last})"
+    break
+  end
+end

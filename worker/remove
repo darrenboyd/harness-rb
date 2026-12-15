@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Remove what the harness created on the workers' Docker daemon: its containers, its network,
+# its proxy and its images. The opposite of worker/network-up and worker/build-image.
+#
+#   worker/remove          # show what would be removed, and remove nothing
+#   worker/remove --yes    # remove it
+#
+# Only things the harness named are touched: containers and images called harness-*, and the
+# network harness-net. Stop the harness first (bin/rails harness:stop): a run in progress loses
+# its containers and fails. Removing the user and the daemon themselves needs sudo on the
+# machine: see "Removing it" in guides/worker-machine.md.
+set -euo pipefail
+: "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
+export DOCKER_HOST="$HARNESS_DOCKER_HOST"
+case "${1:-}" in
+  "") go= ;;
+  --yes) go=1 ;;
+  *) echo "usage: worker/remove [--yes]" >&2; exit 2 ;;
+esac
+
+mapfile -t containers < <(docker ps -a --format '{{.Names}}' | grep '^harness-' | sort || true)
+mapfile -t networks < <(docker network ls --format '{{.Name}}' | grep -x 'harness-net' || true)
+mapfile -t images < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^harness-(worker|proxy):' | sort || true)
+mapfile -t runs < <(printf '%s\n' "${containers[@]}" | grep -E '^harness-(pg-)?[ar][0-9]{8}-[0-9]{6}$' || true)
+
+list() { local what="$1"; shift; echo "$what: ${#}"; [ "$#" = 0 ] || printf '  %s\n' "$@"; }
+echo "on $HARNESS_DOCKER_HOST"
+list containers "${containers[@]}"
+list networks "${networks[@]}"
+list images "${images[@]}"
+[ "${#runs[@]}" = 0 ] || echo "A run's containers are among these (${runs[*]}): a run may be in progress, and removing them fails it."
+
+if [ -z "$go" ]; then
+  echo
+  echo "Nothing was removed. Run worker/remove --yes to remove these."
+  exit 0
+fi
+
+# Containers first: a network can't go while one is attached, nor an image while one uses it.
+[ "${#containers[@]}" = 0 ] || docker rm -f -v "${containers[@]}" >/dev/null
+[ "${#networks[@]}" = 0 ] || docker network rm "${networks[@]}" >/dev/null
+[ "${#images[@]}" = 0 ] || docker rmi -f "${images[@]}" >/dev/null
+echo
+echo "Removed."
+
+left="$(docker images --format '{{.Repository}}:{{.Tag}}' | sort)"
+volumes="$(docker volume ls -q --filter dangling=true | wc -l)"
+if [ -n "$left" ] || [ "$volumes" != 0 ]; then
+  echo "Still on this daemon, pulled or made along the way and not named for the harness:"
+  [ -z "$left" ] || echo "$left" | sed 's/^/  image   /'
+  [ "$volumes" = 0 ] || echo "  $volumes volume(s) that no container uses"
+  echo "To clear those and the build cache too: DOCKER_HOST=$HARNESS_DOCKER_HOST docker system prune --all --volumes"
+fi

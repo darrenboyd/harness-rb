@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Read a project's settings from a fresh clone and print them as JSON, or stop.
+#
+#   control/project-config <clone directory> <project name>
+#
+# Run on the trusted side, on a clone of main made before any container started, so the settings
+# a run works under are the ones that were reviewed, never ones the run itself wrote.
+
+require_relative "../jobs/project_config"
+
+clone, name = ARGV
+abort "usage: control/project-config <clone directory> <project name>" unless name
+begin
+  puts JSON.pretty_generate(ProjectConfig.load(clone))
+rescue ProjectConfig::Invalid => e
+  abort "refusing to work on #{name}: #{e.message}"
+end

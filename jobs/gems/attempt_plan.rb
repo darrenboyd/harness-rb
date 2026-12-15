@@ -1,0 +1,36 @@
+# frozen_string_literal: true
+
+# Turn "attempt these gems" into a plan, from a tiered detection file. Refuses anything that isn't
+# a candidate the detector found, so a gem name can't be made up on the command line.
+#
+#   ruby attempt_plan.rb <detection.json> <gem> [<gem>...]   # prints the plan as JSON
+#   ruby attempt_plan.rb <detection.json> --lift-hold <gem>  # re-check a Gemfile version hold
+#
+# A hold is a requirement in the Gemfile that keeps a gem back, put there for a reason that may no
+# longer be true. Lifting one is always tier 2: a person decided on it, so a person looks.
+
+require "json"
+
+lift = ARGV.delete("--lift-hold")
+path, *names = ARGV
+abort "usage: attempt_plan.rb <detection.json> <gem> [<gem>...]" if names.empty?
+detection = JSON.parse(File.read(path))
+by_name = detection["candidates"].to_h { |c| [c["name"], c] }
+
+gems = names.map do |name|
+  c = by_name[name] or abort "refusing: #{name} is not a candidate in #{path}"
+  if lift
+    abort "refusing: #{name} is not held by a Gemfile requirement" unless c["held_by"].to_s.start_with?("the Gemfile requirement")
+    c = c.merge("target" => c["newest"], "tier" => 2, "tier_reasons" => ["lifts #{c["held_by"]}"], "held_requirement" => c["requirement"])
+  end
+  abort "refusing: #{name} has no target (#{c["tier_reasons"]&.join("; ")})" unless c["target"]
+  abort "refusing: #{name} is tier 3 (#{c["tier_reasons"].join("; ")}); tier 3 is reported, not attempted" if c["tier"] == 3
+  abort "refusing: #{name} has no tier; run control/tier on the detection first" unless c["tier"]
+  c.slice("key", "name", "installed", "target", "distance", "groups", "tier", "tier_reasons", "advisories", "cooldown_bypass", "held_requirement")
+end
+
+puts JSON.pretty_generate(
+  app: detection["app"], detected_at: detection["detected_at"], gems: gems, lift_hold: !lift.nil?,
+  tier: gems.map { |g| g["tier"] }.max, # a change is as risky as its riskiest part
+  cooldown_bypass: gems.any? { |g| g["cooldown_bypass"] }
+)

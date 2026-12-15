@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Create (or refresh) the workers' network on the worker machine and its one way out.
+#
+#   harness-net    an internal Docker network: containers on it have no route to the internet
+#   harness-proxy  squid, attached to both harness-net and the normal bridge, allowing only the
+#                  hosts in proxy/squid.conf
+#
+# Run again after editing squid.conf.
+set -euo pipefail
+# The Docker daemon that runs worker containers. Never the one this code itself runs under.
+: "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
+export DOCKER_HOST="$HARNESS_DOCKER_HOST"
+cd "$(dirname "$0")"
+
+docker network inspect harness-net >/dev/null 2>&1 || docker network create --internal harness-net >/dev/null
+docker build -q -t harness-proxy proxy >/dev/null
+docker rm -f -v harness-proxy >/dev/null 2>&1 || true
+docker run -d --name harness-proxy --restart unless-stopped --network bridge harness-proxy >/dev/null
+docker network connect harness-net harness-proxy
+echo "harness-net and harness-proxy are up on $HARNESS_DOCKER_HOST"

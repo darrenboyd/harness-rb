@@ -1,0 +1,57 @@
+# An example Kamal configuration. Copy it to config/deploy.yml and fill in what is in <angle
+# brackets>. What each role is given, and why, is in guides/deploying.md.
+
+service: harness
+image: <registry-user>/harness
+
+servers:
+  # The pages. It listens on the network, so it holds no credential that can push or spend, and
+  # can read the run records but not change them.
+  web:
+    hosts:
+      - <server-address>
+    options:
+      volume: "harness_data:/data:ro"
+  # The schedule and the jobs. It holds the credentials and controls the workers' Docker daemon.
+  job:
+    hosts:
+      - <server-address>
+    cmd: bin/jobs
+    options:
+      volume: "harness_data:/data"
+    env:
+      clear:
+        # As seen from inside a container, so an address may be needed where a name isn't known.
+        HARNESS_DOCKER_HOST: ssh://harness@<worker-machine>
+      secret:
+        - HARNESS_WORKER_API_KEY
+        - HARNESS_GITHUB_APP_ID
+        - HARNESS_GITHUB_APP_KEY_BASE64
+        - HARNESS_WORKER_SSH_KEY_BASE64
+
+proxy:
+  ssl: true
+  host: <harness.example.com>
+
+registry:
+  username: <registry-user>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+# What both roles get.
+env:
+  secret:
+    - SECRET_KEY_BASE
+    - DATABASE_URL
+
+aliases:
+  console: app exec --interactive --reuse "bin/rails console"
+  logs: app logs -f
+  # The kill switch. Run in the job role, the only one that can write the stop file.
+  stop-harness: app exec --roles job --reuse "bin/rails harness:stop"
+  resume-harness: app exec --roles job --reuse "bin/rails harness:resume"
+
+asset_path: /rails/public/assets

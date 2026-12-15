@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run the gem-upgrade detector against a fresh clone of a project and save its findings.
+#
+#   HARNESS_REPO=owner/name direnv exec . control/detect            # writes detections/<name>-<timestamp>.json and prints a summary
+#   HARNESS_REPO=owner/name direnv exec . control/detect <commit>   # detect against an older commit (for testing)
+#
+# No model and no API key are involved. The detector runs in a worker container because reading a
+# Gemfile means running it; this script, on the trusted side, makes the clone, fetches the advisory
+# database and keeps the result.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# The Docker daemon that runs worker containers. Never the one this code itself runs under.
+: "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
+export DOCKER_HOST="$HARNESS_DOCKER_HOST"
+# A connection that goes quiet fails after a minute, where git would otherwise wait for ever.
+export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}" GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-60}"
+: "${HARNESS_REPO:?set HARNESS_REPO=owner/name: which repo to work on}"
+project="${HARNESS_REPO#*/}"
+
+stamp="$(date +%Y%m%d-%H%M%S)"
+container="harness-detect-$stamp"
+work="$(mktemp -d)"
+# However this ends, killed at its time limit included: no container and no clone left behind.
+trap 'rm -rf "$work"; docker rm -f -v "$container" >/dev/null 2>&1 || true' EXIT
+
+# Detection reads the repo as it is and none of its history, so that is all it downloads. An
+# older commit is the exception: finding it needs the history.
+if [ -n "${1:-}" ]; then
+  control/clone "$work/repo"
+  git -C "$work/repo" checkout --quiet "$1"
+else
+  control/clone "$work/repo" --depth 1
+fi
+commit="$(git -C "$work/repo" rev-parse HEAD)"
+control/project-config "$work/repo" "$project" > "$work/project.json" # .harness.yml, or stop
+git clone --quiet --depth 1 https://github.com/rubysec/ruby-advisory-db.git "$work/advisories"
+
+proxy=http://harness-proxy:3128
+docker run -d --name "$container" --network harness-net \
+  -e HTTPS_PROXY="$proxy" -e HTTP_PROXY="$proxy" -e https_proxy="$proxy" -e http_proxy="$proxy" \
+  "${HARNESS_IMAGE:-harness-worker:$project}" sleep infinity >/dev/null
+docker cp "$work/repo/." "$container:/home/worker/repo"
+docker exec "$container" mkdir -p /home/worker/.local/share
+docker cp "$work/advisories" "$container:/home/worker/.local/share/ruby-advisory-db"
+docker cp jobs/gems/detect.rb "$container:/home/worker/detect.rb"
+docker exec -u root "$container" chown -R worker:worker /home/worker/repo /home/worker/.local/share
+# Hand over the harness's copy of the gem index, so bundler fetches only what is new (control/gem-index).
+control/gem-index "$container" || true
+
+# Kept with the run records, outside the code when deployed (HARNESS_DATA).
+mkdir -p "${HARNESS_DATA:-.}/detections"
+out="${HARNESS_DATA:-.}/detections/$project-$stamp.json"
+docker exec "$container" ruby /home/worker/detect.rb > "$out"
+
+control/tier "$out" "$project" "$commit" "$work/project.json"
+echo "-> $out"

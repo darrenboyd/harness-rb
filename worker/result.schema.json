@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "summary", "files_changed", "commands_run", "blocked_by"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["done", "partial", "blocked", "no_change_needed"],
+      "description": "done: every part of the task was completed. partial: some parts were completed and others were not. blocked: nothing could be completed. no_change_needed: the task required no changes."
+    },
+    "summary": { "type": "string", "description": "Two or three sentences on what was done and what was not." },
+    "files_changed": {
+      "type": "array", "items": { "type": "string" },
+      "description": "Paths, relative to the repository root, of every file created, modified or deleted."
+    },
+    "commands_run": {
+      "type": "array", "items": { "type": "string" },
+      "description": "Every shell command that actually ran. Leave out commands that were denied."
+    },
+    "blocked_by": {
+      "type": ["string", "null"],
+      "description": "What stopped any part of the task, or null if nothing did."
+    }
+  }
+}

@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Run the guards over what a run left behind, and write guards.json beside it.
+#
+#   control/guard runs/<id> [attempt|hold|agent]
+
+require "json"
+require_relative "../jobs/gems/guards"
+
+run = ARGV.fetch(0).chomp("/")
+mode = (ARGV[1] || "attempt").to_sym
+lock = "#{run}/Gemfile.lock.after"
+verdict = Guards.check(diff: File.read("#{run}/changes.diff"), plan: JSON.parse(File.read("#{run}/plan.json")),
+                       lock_after: File.exist?(lock) ? File.read(lock) : nil, mode: mode)
+File.write("#{run}/guards.json", "#{JSON.pretty_generate(verdict)}\n")
+
+puts "guards: #{verdict[:passed] ? "all passed" : "FAILED"}   tier #{verdict[:tier]}#{verdict[:tier_raised_because].any? ? " (raised: #{verdict[:tier_raised_because].join("; ")})" : ""}"
+verdict[:guards].each { |g| puts "  #{g[:passed] ? "ok  " : "FAIL"}  #{g[:guard]}#{g[:detail] ? " — #{g[:detail]}" : ""}" }
+verdict[:moves].each { |m| puts "  moved  #{m[:name]} #{m[:from] || "(new)"} -> #{m[:to] || "(removed)"}  [#{m[:why]}]" }
+exit(verdict[:passed] ? 0 : 1)

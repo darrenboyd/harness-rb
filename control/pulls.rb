@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require "uri"
+require "base64"
+require_relative "../jobs/gems/main_moved"
+
+# The harness's pull requests on a repo, as GitHub has them. GitHub is the only place that knows
+# whether a proposal was merged, closed or left open, so the job's decisions and the work table
+# both start from this one reading.
+#
+# What a pull request is about is read from hidden lines the harness wrote into its body
+# (jobs/gems/proposal.rb and control/propose):
+#
+#   <!-- harness-key: shop:gem:puma:8.1.3 -->   a piece of work it answers
+#   <!-- harness-move: puma 8.1.3 -->           a gem it moves
+#   <!-- harness-head: 3f2a… -->                the commit the harness last pushed to its branch
+#   <!-- harness-closed: on-main -->            the harness closed it, and why
+module HarnessPulls
+  BRANCH_PREFIX = "harness/"
+
+  module_function
+
+  # One pull request from the API, reduced to what the harness uses.
+  def parse(pull)
+    body = pull["body"].to_s
+    { number: pull["number"], title: pull["title"], url: pull["html_url"],
+      state: pull["merged_at"] ? "merged" : pull["state"], # "open", "closed" or "merged"
+      branch: pull.dig("head", "ref"), head: pull.dig("head", "sha"),
+      harness_head: body[/<!-- harness-head: (\h+) -->/, 1],
+      closed_by_harness: body.include?("<!-- harness-closed:"),
+      keys: body.scan(/<!-- harness-key: (\S+) -->/).flatten,
+      moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten }
+  end
+
+  # Every harness pull request. For each open one: how many commits main has that it lacks, and
+  # when it lacks any, whether main already has what it proposes, and whether what main changed
+  # since could affect it (jobs/gems/main_moved.rb). A pull request main has overtaken can be
+  # closed; one that isn't affected can be brought up to date; one that is has to be redone.
+  def fetch(app, owner:, repo:)
+    token = app.token_for(owner:, repo:, permissions: { pull_requests: "read", contents: "read" }).value
+    get = ->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) }
+    base = nil # the repo's default branch, asked for once and only if a pull request is open
+    get.("pulls?state=all&per_page=100")
+       .select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }
+       .map { |p| parse(p) }
+       .each do |pull|
+      next unless pull[:state] == "open"
+      base ||= app.default_branch(owner:, repo:, auth: token)
+      ahead = get.("compare/#{URI.encode_www_form_component(base)}...#{URI.encode_www_form_component(pull[:branch])}")
+      pull[:behind] = ahead.fetch("behind_by")
+      next unless pull[:behind].positive?
+
+      # Where the branch left main, and main now. What main changed is the difference.
+      left, main = ahead.dig("merge_base_commit", "sha"), ahead.dig("base_commit", "sha")
+      read = Hash.new { |h, ref| h[ref] = Base64.decode64(get.("contents/Gemfile.lock?ref=#{ref}").fetch("content")) }
+      locks = -> { [read[left], read[main], read[pull[:head]]] }
+      main_files, pull_files = files(get.("compare/#{left}...#{main}")), files(ahead)
+      pull[:main] = main
+      pull[:on_main] = MainMoved.already_there(pull_files:, &locks) if main_files.include?(MainMoved::LOCK)
+      pull[:affected_by] = MainMoved.reason(main_files:, pull_files:, moves: pull[:moves], &locks)
+      pull[:unaffected] = pull[:affected_by].nil?
+    end
+  end
+
+  # The files a comparison changed. A renamed file counts under both of its names.
+  def files(comparison) = (comparison["files"] || []).flat_map { |f| [f["filename"], f["previous_filename"]] }.compact
+
+  # Close an open pull request that main has overtaken: main already has every version it
+  # proposes, so there is nothing left for a person to decide. Only while its branch is still at
+  # the commit the harness last pushed. The body says why, in a line for people and a hidden one
+  # the harness reads back. Returns [:closed], or [:left, why] when it isn't as it was read.
+  def close(app, owner:, repo:, pull:, now: Time.now)
+    token = app.token_for(owner:, repo:, permissions: { pull_requests: "write" }).value
+    path = "/repos/#{owner}/#{repo}/pulls/#{pull[:number]}"
+    current = app.request(:get, path, auth: token)
+    return [:left, "it is #{current["state"]}, not open"] unless current["state"] == "open"
+    left_at = current["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
+    return [:left, "its branch isn't as the harness left it"] unless left_at && left_at == current.dig("head", "sha") && left_at == pull[:head]
+
+    note = "Closed by the harness on #{now.utc.strftime("%Y-%m-%d")}: `main` already has what this proposes (#{pull[:on_main].join(", ")}).\n\n" \
+           "<!-- harness-closed: on-main -->\n"
+    app.request(:patch, path, auth: token, body: { state: "closed", body: current["body"].sub(/^<!-- harness-/) { "#{note}#{it}" } })
+    [:closed]
+  end
+
+  NOTE = /^Brought up to date with `main` at .*\n\n/
+
+  # Bring an open pull request's branch up to date by merging main into it, without redoing the
+  # work. Only for a pull request that main's changes can't affect, and only while its branch is
+  # still at the commit the harness last pushed. GitHub makes the merge commit, as the harness's
+  # bot; pushing it makes CI run again, on the change together with the new main.
+  #
+  # Returns [:updated, sha], or [:conflict] when it no longer merges cleanly (nothing changed),
+  # or [:left, why] when the pull request isn't as it was when it was read.
+  def update(app, owner:, repo:, pull:, now: Time.now)
+    token = app.token_for(owner:, repo:).value
+    path = "/repos/#{owner}/#{repo}"
+    current = app.request(:get, "#{path}/pulls/#{pull[:number]}", auth: token)
+    return [:left, "it is #{current["state"]}, not open"] unless current["state"] == "open"
+    left_at = current["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
+    return [:left, "its branch isn't as the harness left it"] unless left_at && left_at == current.dig("head", "sha") && left_at == pull[:head]
+
+    # Merge the main that was looked at, by its commit, and not whatever main is by now.
+    message = "Bring up to date with main at #{pull[:main][0, 7]}\n\n" \
+              "Nothing main changed since this was made can affect it, so the work wasn't redone.\n\nHarness-Main: #{pull[:main]}\n"
+    merged = begin
+      app.request(:post, "#{path}/merges", auth: token, body: { base: pull[:branch], head: pull[:main], commit_message: message })
+    rescue GithubApp::Error => e
+      return [:conflict] if e.status == 409
+      raise
+    end
+    return [:left, "it already has everything main has"] unless merged["sha"] # 204: nothing to merge
+    # If someone pushed in the moment between the check and the merge, their commit is under
+    # this one. Then the branch isn't the harness's alone any more, and it says nothing about it.
+    return [:left, "its branch was pushed to while it was being brought up to date"] unless merged["parents"].map { |c| c["sha"] } == [left_at, pull[:main]]
+
+    note = "Brought up to date with `main` at `#{pull[:main][0, 7]}` on #{now.utc.strftime("%Y-%m-%d")} without redoing the work: " \
+           "nothing `main` changed since can affect it. The evidence above is from the run; CI ran again on the result.\n\n"
+    body = current["body"].sub(NOTE, "").sub(/<!-- harness-head: \h+ -->/, "<!-- harness-head: #{merged["sha"]} -->")
+    body = body.sub(/^<!-- harness-/) { "#{note}#{it}" }
+    app.request(:patch, "#{path}/pulls/#{pull[:number]}", auth: token, body: { body: body })
+    [:updated, merged["sha"]]
+  end
+end

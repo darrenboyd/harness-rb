@@ -1,0 +1,18 @@
+#!/bin/bash -e
+
+# If running the rails server then create or migrate existing database
+if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+  ./bin/rails db:prepare
+fi
+
+# The job role drives the workers' Docker daemon over SSH, as a user that can do nothing else on
+# that machine. Its key arrives as a secret; ssh wants a file. Once written, the variable is
+# dropped, so the app and everything it starts never see it.
+if [ -n "${HARNESS_WORKER_SSH_KEY_BASE64:-}" ]; then
+  mkdir -p ~/.ssh && chmod 700 ~/.ssh
+  (umask 077 && echo "$HARNESS_WORKER_SSH_KEY_BASE64" | base64 -d > ~/.ssh/id_ed25519)
+  cp /rails/config/worker_known_hosts ~/.ssh/known_hosts
+  unset HARNESS_WORKER_SSH_KEY_BASE64
+fi
+
+exec "${@}"

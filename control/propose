@@ -1,0 +1,108 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Turn what a gem-upgrade run left behind into a pull request, as the harness's bot.
+#
+#   direnv exec . control/propose runs/<id>          # dry run: show the pull request, build the commit
+#   direnv exec . control/propose runs/<id> --push   # also push and open it
+#   direnv exec . control/propose runs/<id> --refresh 30 [--push]
+#                                                    # replace what pull request #30 holds with this
+#                                                    # run: the same work, done again on a newer main
+#
+# "The sandbox proposes, trusted code disposes." The run's container is gone. This script is the
+# trusted side: it decides from the record whether the change may be proposed (jobs/gems/proposal.rb
+# refuses unless checks, guards and claim all hold), writes every word of the pull request itself,
+# and holds the only credential that can push.
+
+require "json"
+require "tmpdir"
+require "open3"
+require_relative "github_app"
+require_relative "../jobs/gems/proposal"
+
+OWNER, REPO = ENV.fetch("HARNESS_REPO") { abort "set HARNESS_REPO=owner/name: which repo to work on" }.split("/", 2)
+BRANCH_PREFIX = "harness/" # the bot pushes nowhere else
+
+STOP = File.join(ENV.fetch("HARNESS_DATA") { File.expand_path("..", __dir__) }, "state/stop") # the kill switch (app/models/kill_switch.rb)
+
+run = ARGV.reject { |a| a.start_with?("--") }.first or abort "usage: control/propose runs/<id> [--push]"
+run = File.expand_path(run)
+push = ARGV.include?("--push")
+refresh = (i = ARGV.index("--refresh")) && Integer(ARGV[i + 1])
+
+begin
+  proposal = Proposal.new(run)
+rescue Proposal::Refused => e
+  abort "refusing to propose #{File.basename(run)}: #{e.message}"
+end
+branch = "#{BRANCH_PREFIX}#{proposal.topic}"
+
+puts "title:  #{proposal.title}", "branch: #{branch}", "draft:  #{proposal.draft?}", "", proposal.body, ""
+pulls = "/repos/#{OWNER}/#{REPO}/pulls"
+
+app = GithubApp.new
+token = app.token_for(owner: OWNER, repo: REPO)
+# Who the commit is by: the App's own bot, whatever this App is called.
+bot = app.request(:get, "/users/#{URI.encode_www_form_component(app.bot_login)}", auth: token.value)
+bot_name = bot.fetch("login")
+bot_email = "#{bot.fetch("id")}+#{bot_name}@users.noreply.github.com"
+
+# git gets the token through its environment, so it never appears in a command line, in the
+# remote's URL or in .git/config. This is the bot's token; my own SSH key and gh login are not used.
+env = {
+  "HARNESS_GH_TOKEN" => token.value,
+  "GIT_CONFIG_COUNT" => "1",
+  "GIT_CONFIG_KEY_0" => "credential.helper",
+  "GIT_CONFIG_VALUE_0" => '!f() { echo username=x-access-token; echo "password=$HARNESS_GH_TOKEN"; }; f',
+  "GIT_TERMINAL_PROMPT" => "0",
+  "GIT_AUTHOR_NAME" => bot_name, "GIT_AUTHOR_EMAIL" => bot_email,
+  "GIT_COMMITTER_NAME" => bot_name, "GIT_COMMITTER_EMAIL" => bot_email
+}
+
+Dir.mktmpdir("harness-propose") do |dir|
+  git = lambda do |*args|
+    out, status = Open3.capture2e(env, "git", "-C", dir, *args)
+    abort "git #{args.first} failed:\n#{out}" unless status.success?
+    out
+  end
+
+  # Rebuild the change on a clean copy: the commit the run started from, plus its diff.
+  git.("clone", "--quiet", "https://github.com/#{OWNER}/#{REPO}.git", ".")
+  git.("switch", "--quiet", "-c", branch, proposal.base)
+  git.("apply", "--index", "#{run}/changes.diff")
+  git.("commit", "--quiet", "-m", proposal.commit_message)
+  puts git.("show", "--stat", "--format=commit %h by %an%n%n%B", "HEAD")
+  # The body records the commit the harness pushed. A later refresh replaces the branch only if
+  # it still points there, so it can never throw away something a person added.
+  body = "#{proposal.body.rstrip}\n<!-- harness-head: #{git.("rev-parse", "HEAD").strip} -->\n"
+
+  # Checked here, by the code that holds the credential, and not only by whoever called it.
+  abort "refusing to push: the harness is stopped (#{File.read(STOP).strip})" if push && File.exist?(STOP)
+
+  if refresh
+    pr = app.request(:get, "#{pulls}/#{refresh}", auth: token.value)
+    abort "refusing to refresh ##{refresh}: it is #{pr["state"]}, not open" unless pr["state"] == "open"
+    abort "refusing to refresh ##{refresh}: its branch is #{pr.dig("head", "ref")}, and this run belongs on #{branch}" unless pr.dig("head", "ref") == branch
+    left_at = pr["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
+    abort "refusing to refresh ##{refresh}: its branch isn't as the harness left it" unless left_at && left_at == pr.dig("head", "sha")
+    next puts("dry run: nothing pushed. Add --push to replace #{branch} and update ##{refresh}.") unless push
+
+    # Replace the branch, but only if it is still at the commit just checked. If someone pushes
+    # in between, git refuses, and their work stays.
+    git.("push", "--quiet", "--force-with-lease=refs/heads/#{branch}:#{left_at}", "origin", "HEAD:refs/heads/#{branch}")
+    pr = app.request(:patch, "#{pulls}/#{refresh}", auth: token.value, body: { title: proposal.title, body: body })
+    File.write("#{run}/pull-request", "#{pr.fetch("html_url")}\n")
+    next puts("refreshed #{pr.fetch("html_url")} onto main at #{proposal.base[0, 7]}")
+  end
+
+  unless push
+    puts "dry run: nothing pushed. Add --push to push #{branch} and open the pull request."
+    next
+  end
+
+  git.("push", "--quiet", "origin", "HEAD:refs/heads/#{branch}")
+  pr = app.request(:post, pulls, auth: token.value,
+                   body: { title: proposal.title, head: branch, base: app.default_branch(owner: OWNER, repo: REPO, auth: token.value), body: body, draft: proposal.draft? })
+  File.write("#{run}/pull-request", "#{pr.fetch("html_url")}\n")
+  puts "opened #{pr.fetch("html_url")} as #{pr.dig("user", "login")}#{pr["draft"] ? " (draft)" : ""}"
+end

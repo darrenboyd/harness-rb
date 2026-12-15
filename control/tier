@@ -1,0 +1,36 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Say which project a detection file is for, add a tier to every candidate, and print a summary.
+#
+#   control/tier detections/<project>-<timestamp>.json <project> <commit> <project.json>
+#
+# project.json is the project's own settings, as control/project-config read them from main.
+#
+# The facts came from a worker container. Two things are added here, on the trusted side. The
+# project's name goes on the file and in front of every key, so a container can't say its
+# findings belong to another project. And the tier is computed here, so the rule that decides
+# how much scrutiny a change gets is never run by the thing being scrutinized.
+
+require "json"
+require_relative "../jobs/gems/tier"
+
+path, name, commit, settings = ARGV
+abort "usage: control/tier <detection.json> <project> <commit> <project.json>" unless settings
+detection = { "app" => name }.merge(JSON.parse(File.read(path)).except("app"))
+project = JSON.parse(File.read(settings))
+
+detection["candidates"].each do |c|
+  c["key"] = "#{name}:#{c["key"]}" if c["key"]
+  c["tier"], c["tier_reasons"] = Tier.for(c, sensitive: project["sensitive"])
+end
+File.write(path, "#{JSON.pretty_generate(detection)}\n")
+
+movable = detection["candidates"].count { |c| c["target"] }
+puts "#{detection["app"]} at #{commit[0, 7]}: #{detection["candidates"].size} gems behind, #{movable} can move, cooldown #{detection["cooldown_days"]} days"
+detection["candidates"].sort_by { |c| [c["tier"] || 9, c["name"]] }.each do |c|
+  move = c["target"] ? "#{c["installed"]} -> #{c["target"]}" : c["installed"]
+  puts format("  %-6s %-23s %-20s %s", c["tier"] ? "tier #{c["tier"]}" : "held", c["name"], move, c["tier_reasons"].join("; "))
+end
+counts = detection["candidates"].group_by { |c| c["tier"] }.transform_values(&:size)
+puts "  " + [0, 1, 2, 3].map { |t| "tier #{t}: #{counts[t] || 0}" }.join("   ") + "   held: #{counts[nil] || 0}"

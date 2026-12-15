@@ -1,0 +1,46 @@
+# PostgreSQL. Versions 9.5 and up are supported.
+#
+# Install the pg driver:
+#   gem install pg
+# On macOS with Homebrew:
+#   gem install pg -- --with-pg-config=/opt/homebrew/bin/pg_config
+# On Windows:
+#   gem install pg
+#       Choose the win32 build.
+#       Install PostgreSQL and put its /bin directory on your path.
+#
+# Configure Using Gemfile
+# gem "pg"
+#
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  # For details on connection pooling, see Rails configuration guide
+  # https://guides.rubyonrails.org/configuring.html#database-pooling
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+
+development:
+  primary:
+    <<: *default
+    database: harness_development
+  queue:
+    <<: *default
+    database: harness_development_queue
+    migrations_paths: db/queue_migrate
+
+test:
+  <<: *default
+  database: harness_test
+
+# One DATABASE_URL, for the Postgres server the deployment uses.
+# The other databases are on the same server, under the same role, so only the name changes.
+production:
+  <% database_url = ->(name) { ENV["DATABASE_URL"] && URI(ENV["DATABASE_URL"]).tap { |u| u.path = "/#{name}" }.to_s } %>
+  primary:
+    <<: *default
+    url: <%= ENV["DATABASE_URL"] %>
+  queue:
+    <<: *default
+    url: <%= database_url.("harness_production_queue") %>
+    migrations_paths: db/queue_migrate

@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Clone a project's repo as the harness's bot, with a short-lived token that can only read it.
+#
+#   HARNESS_REPO=owner/name direnv exec . control/clone <destination> [git clone options, e.g. --depth 1]
+#
+# The trusted side used to clone with my SSH key. It shouldn't depend on a person's credential:
+# the harness has its own identity, and a schedule on another machine won't have my key.
+
+require "open3"
+require_relative "github_app"
+
+destination, *options = ARGV
+abort "usage: control/clone <destination> [git clone options]" unless destination
+
+owner, repo = ENV.fetch("HARNESS_REPO") { abort "set HARNESS_REPO=owner/name: which repo to work on" }.split("/", 2)
+token = GithubApp.new.token_for(owner: owner, repo: repo, permissions: { contents: "read" })
+# git gets the token through its environment, so it never appears in a command line, in the
+# clone's remote URL or in its .git/config.
+env = {
+  "HARNESS_GH_TOKEN" => token.value,
+  "GIT_CONFIG_COUNT" => "1",
+  "GIT_CONFIG_KEY_0" => "credential.helper",
+  "GIT_CONFIG_VALUE_0" => '!f() { echo username=x-access-token; echo "password=$HARNESS_GH_TOKEN"; }; f',
+  "GIT_TERMINAL_PROMPT" => "0",
+  # A connection that goes quiet fails after a minute, where git would otherwise wait for ever:
+  # under 1000 bytes a second for 60 seconds. The scripts that call this set the same for their own clones.
+  "GIT_HTTP_LOW_SPEED_LIMIT" => ENV.fetch("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
+  "GIT_HTTP_LOW_SPEED_TIME" => ENV.fetch("GIT_HTTP_LOW_SPEED_TIME", "60")
+}
+out, status = Open3.capture2e(env, "git", "clone", "--quiet", *options, "https://github.com/#{owner}/#{repo}.git", destination)
+abort "clone failed:\n#{out}" unless status.success?

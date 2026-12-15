@@ -1,0 +1,25 @@
+# Copy to .envrc, fill in, and run `direnv allow`.
+
+# The API key workers use. It belongs to the harness's own workspace in the Anthropic Console,
+# which has its own monthly spend limit. Not a key any other application uses, and not a personal login.
+export HARNESS_WORKER_API_KEY=
+
+# The harness's GitHub App, which is its identity on GitHub. Only trusted code on this machine uses
+# these; they are never passed to a worker. The key path points at the .pem file GitHub generates,
+# kept outside this repo.
+export HARNESS_GITHUB_APP_ID=
+export HARNESS_GITHUB_APP_KEY_PATH=
+
+# The Docker daemon that runs worker containers: the unprivileged harness user on the worker
+# machine, reached over SSH. Never the daemon this code itself runs under.
+#   export HARNESS_DOCKER_HOST=ssh://harness@worker-machine
+export HARNESS_DOCKER_HOST=
+
+# Deploying only (bin/kamal reads these through .kamal/secrets).
+# The production database URL: a role that owns the harness's databases on your Postgres server.
+export HARNESS_DATABASE_URL=
+# Signs session cookies in production. Make one with `bin/rails secret`.
+export HARNESS_SECRET_KEY_BASE=
+# The private key the deployed job role uses to reach the workers' Docker daemon over SSH.
+# A key of its own, kept outside this repo; not a personal key.
+export HARNESS_JOB_SSH_KEY_PATH=

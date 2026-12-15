@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run one unattended agent task against a fresh clone of a project, in a worker container.
+#
+#   HARNESS_REPO=owner/name direnv exec . worker/run "the task, as a prompt" [extra claude flags...]
+#   RUN_TIMEOUT=120 direnv exec . worker/run ...     # wall-clock limit in seconds (default 600)
+#   RUN_SETUP=1 direnv exec . worker/run ...         # also start a database, install gems and
+#                                                    # run the checks before and after the agent
+#
+# This script is the trusted side. It runs where the harness's credentials are, and does the things
+# the worker must not be able to do: clone the private repo and hold the transcript. The container
+# on the worker machine gets a copy of the code and one API key, and nothing else. The steps it shares with
+# control/attempt are in worker/lib.sh.
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+
+task="$1"; shift
+: "${HARNESS_WORKER_API_KEY:?load it with direnv}"
+
+harness_begin r
+harness_container with-api-key
+[ -n "${RUN_PLAN:-}" ] && cp "$RUN_PLAN" "$out/plan.json" # the plan this run is repairing, for the guards
+
+# A baseline before the agent touches anything.
+if [ -n "${RUN_SETUP:-}" ]; then
+  harness_setup
+  harness_gates before || true
+fi
+
+# What the agent is told, assembled here: the harness's own rules, then the repository's
+# CLAUDE.md read from the clone. The agent runs with --bare, so it loads no instructions,
+# settings, hooks or skills by itself; this file is everything, and a copy stays in the record.
+{ cat "$harness_root/worker/rules.md"; cat "$clone/repo/CLAUDE.md" 2>/dev/null || echo "(none)"; } > "$out/instructions.md"
+docker cp "$out/instructions.md" "$container:/home/worker/instructions.md"
+
+# The agent, with nobody to answer prompts. Every event it emits is saved as the transcript.
+# The wall-clock limit is enforced from here, outside the container. A timer inside it would run
+# as the same user as the agent, which could simply kill it.
+echo "$task" > "$out/task.txt"
+limit="${RUN_TIMEOUT:-600}" # seconds
+set +e
+timeout "$limit" docker exec "$container" claude -p "$task" \
+  --bare \
+  --append-system-prompt-file /home/worker/instructions.md \
+  --output-format stream-json --verbose \
+  --permission-prompts none \
+  --json-schema "$(cat "$harness_root/worker/result.schema.json")" \
+  "$@" > "$out/events.jsonl" 2> "$out/stderr.txt"
+status=$?
+set -e
+echo "$status" > "$out/exit-status"
+if [ "$status" -eq 124 ]; then
+  echo "timed out after ${limit}s" > "$out/stopped-by"
+  # Killing the local docker client doesn't stop the agent inside the container, so stop it there.
+  docker exec -u root "$container" pkill -KILL claude || true
+fi
+
+# Whatever it changed, then the checks again, started by this script and not by the agent. That is
+# better evidence than the agent saying they passed, but it runs in the container the agent just
+# had the run of, so it is weaker than CI on a clean machine.
+harness_collect
+if [ -n "${RUN_SETUP:-}" ]; then
+  harness_gates after || true
+fi
+
+# The agent's structured result is its claim. The diff is the evidence. Compare them here, in
+# code the agent can't influence.
+"$harness_root/worker/check" "$out"
+harness_network_log
+
+echo "$run_id  exit $(cat "$out/exit-status")  events $(wc -l < "$out/events.jsonl")  -> $out"

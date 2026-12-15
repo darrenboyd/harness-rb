@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Build the worker image for one project, on the worker machine.
+#
+#   worker/build-image <project> <ruby version>      e.g. worker/build-image shop 3.4.7
+#
+# The project is the repository's name: runs for owner/shop use the image harness-worker:shop.
+# The Ruby version is the one the project itself runs on (.ruby-version or .tool-versions).
+# Build it again when the project changes its Ruby version.
+set -euo pipefail
+project="${1:?usage: worker/build-image <project> <ruby version>}"
+ruby="${2:?usage: worker/build-image <project> <ruby version>}"
+: "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
+export DOCKER_HOST="$HARNESS_DOCKER_HOST"
+docker build --build-arg "RUBY_VERSION=$ruby" -t "harness-worker:$project" "$(dirname "$0")"

@@ -1,0 +1,115 @@
+# Creating the harness's GitHub App
+
+The harness acts on GitHub as a GitHub App that you create and own. It never uses a person's
+login. This is what makes its work easy to tell apart and easy to take away: its commits and
+pull requests carry the App's name, it can touch only the repositories you install it on, and
+uninstalling it ends its access at once.
+
+You need to be able to create an App on the account or organization that owns the repositories,
+and to install it there. About ten minutes.
+
+## 1. Create the App
+
+For a personal account: **Settings → Developer settings → GitHub Apps → New GitHub App**.
+For an organization: the same path under the organization's settings.
+
+| Field | What to enter |
+|---|---|
+| GitHub App name | Anything unique on GitHub, such as `acme-harness`. Pull requests will be opened by `acme-harness[bot]`. |
+| Homepage URL | Required by GitHub and not used. Any URL of yours. |
+| Callback URL, setup URL | Leave empty. Nobody signs in through the App. |
+| Webhook | Untick **Active**. The harness asks GitHub what it needs to know and receives nothing. |
+| Where can this GitHub App be installed? | **Only on this account.** |
+
+### Permissions
+
+Under **Repository permissions**, set these three and leave everything else at "No access":
+
+| Permission | Level | What the harness does with it |
+|---|---|---|
+| Contents | Read and write | Clones the repository, pushes branches named `harness/<topic>`, and merges the default branch into one of its own branches to bring it up to date. |
+| Pull requests | Read and write | Opens pull requests, reads its own, edits their descriptions, and closes one of its own when the default branch already has what it proposed. |
+| Metadata | Read-only | GitHub requires it. The harness uses it to read the repository's default branch. |
+
+It asks for no organization or account permissions.
+
+The App is granted more than any one step uses. Each step asks GitHub for a token limited to
+one repository and to what that step needs: cloning gets read-only contents, reading pull
+requests gets read-only on both, and only the step that pushes gets write. Tokens last an hour.
+
+What it is deliberately not given:
+
+- **Workflows.** It cannot change files under `.github/workflows`, so it cannot change the
+  checks that judge its own work.
+- **Administration.** It cannot change branch protection, settings or who has access.
+- **Merging rights beyond a normal contributor's.** Contents write does allow a push to an
+  unprotected branch. The harness's own code pushes only to `harness/<topic>` branches, but
+  that is its code and not GitHub's rule. Protect your default branch (require a pull request)
+  so GitHub enforces it too.
+- **Secrets, Actions, issues, deployments, packages.** Not used.
+
+## 2. Note the App ID and make a key
+
+After creating the App you are on its settings page.
+
+1. Copy the **App ID** (a number near the top).
+2. Under **Private keys**, choose **Generate a private key**. A `.pem` file downloads. Keep it
+   outside any repository. Anyone who has this file can act as the App.
+
+## 3. Install it on your repositories
+
+On the App's settings page: **Install App → Install**, choose **Only select repositories**,
+and pick the repositories the harness should work on. You can add or remove repositories later
+under **Settings → Applications → Installed GitHub Apps → Configure**.
+
+## 4. Give the harness the ID and the key
+
+Only trusted harness code reads these. They are never passed into a worker container.
+
+In development, in `.envrc` (see `.envrc.example`):
+
+    export HARNESS_GITHUB_APP_ID=123456
+    export HARNESS_GITHUB_APP_KEY_PATH=/path/outside/the/repo/acme-harness.private-key.pem
+
+Deployed, the key is passed as one line, since a secret given to a container must be one:
+
+    HARNESS_GITHUB_APP_ID=123456
+    HARNESS_GITHUB_APP_KEY_BASE64=$(base64 -w0 /path/to/acme-harness.private-key.pem)
+
+Give both to the role that does the work (the job role), and not to the role that serves the
+pages, which needs no credentials.
+
+## 5. Check it
+
+Ask for a token for one repository. This prints what the App may do and never prints the token:
+
+    control/github_app.rb acme/shop
+
+    app:          acme-harness (acts as acme-harness[bot])
+    app may:      contents=write, metadata=read, pull_requests=write
+    token for:    acme/shop
+    token may:    contents=write, metadata=read, pull_requests=write
+    expires in:   60 minutes
+
+Then enrol the repository, which checks the installation and its permissions again along with
+everything else the harness needs:
+
+    bin/rails harness:enrol REPO=acme/shop
+
+If something is wrong:
+
+| What you see | What it means |
+|---|---|
+| `404 Not Found` on `/repos/acme/shop/installation`, or "not installed on acme/shop" | The App isn't installed on that repository, or the name is wrong. Go back to step 3. |
+| `401` with "A JSON web token could not be decoded" or "'Issuer' claim ('iss') must be an Integer" | The App ID or the key is wrong, or the key belongs to another App. |
+| "it needs write on contents" (or pull_requests) | The permission is missing. Change it on the App's **Permissions & events** page, then accept the new permissions on the installation: GitHub asks the account owner to approve them before they apply. |
+| `401` soon after it worked | The machine's clock is off by more than a minute or so. The key signs a short-lived request that carries the time. |
+
+## Taking it away
+
+- **One repository:** remove it from the installation (**Configure**, as in step 3), and run
+  `bin/rails harness:unenrol PROJECT=shop`.
+- **Everything, now:** uninstall the App, or delete its private key on the App's settings page.
+  Either stops every token from being issued. Tokens already issued stop working when the App
+  is uninstalled, and otherwise within the hour.
+- Pull requests and branches the App made stay until you close and delete them.

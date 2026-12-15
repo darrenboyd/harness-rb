@@ -1,0 +1,161 @@
+# frozen_string_literal: true
+
+#   ruby control/pulls_test.rb
+
+require "minitest/autorun"
+require "json"
+require_relative "github_app"
+require_relative "pulls"
+
+class HarnessPullsTest < Minitest::Test
+  # Stands in for the App: answers each request from a table and remembers what was asked.
+  class FakeApp
+    Token = Struct.new(:value)
+    attr_reader :asked, :permissions
+
+    def initialize(answers) = (@answers, @asked, @permissions = answers, [], [])
+
+    def token_for(owner:, repo:, permissions: :write)
+      @permissions << permissions
+      Token.new("t")
+    end
+
+    def default_branch(owner:, repo:, auth:) = "trunk"
+
+    def request(method, path, auth:, body: nil)
+      @asked << [method, path.sub("/repos/o/r/", ""), body]
+      answer = @answers.fetch([method, path.sub("/repos/o/r/", "")])
+      answer.is_a?(Exception) ? raise(answer) : answer
+    end
+  end
+
+  BODY = "## Bump uri\n\nRun `a1` · no model, $0\n\n<!-- harness-key: r:gem:uri:1.0.1 -->\n<!-- harness-move: uri 1.0.1 -->\n<!-- harness-head: aaa111 -->\n"
+
+  def api_pull(body: BODY, sha: "aaa111", state: "open")
+    { "number" => 7, "title" => "Bump uri", "html_url" => "u", "state" => state, "body" => body, "head" => { "ref" => "harness/gem-uri-1.0.1", "sha" => sha } }
+  end
+
+  def lock(gems) = { "content" => Base64.encode64("GEM\n  specs:\n#{gems.map { |n, v| "    #{n} (#{v})\n" }.join}") }
+
+  def fetch(main_files:, behind: 2, locks: {})
+    app = FakeApp.new({
+      [:get, "pulls?state=all&per_page=100"] => [api_pull, api_pull.merge("head" => { "ref" => "dana/other", "sha" => "x" })],
+      [:get, "compare/trunk...harness%2Fgem-uri-1.0.1"] => { "behind_by" => behind, "merge_base_commit" => { "sha" => "base00" }, "base_commit" => { "sha" => "main99" },
+                                                            "files" => [{ "filename" => "Gemfile.lock" }] },
+      [:get, "compare/base00...main99"] => { "files" => main_files.map { |f| { "filename" => f } } }
+    }.merge(locks.to_h { |ref, gems| [[:get, "contents/Gemfile.lock?ref=#{ref}"], lock(gems)] }))
+    pulls = HarnessPulls.fetch(app, owner: "o", repo: "r")
+    assert_equal 1, pulls.size
+    [pulls.first, app]
+  end
+
+  def test_a_pull_request_level_with_main_is_read_no_further
+    pull, app = fetch(main_files: [], behind: 0)
+    assert_equal [0, nil], [pull[:behind], pull[:unaffected]]
+    assert_equal 2, app.asked.size
+    assert_equal [{ pull_requests: "read", contents: "read" }], app.permissions
+  end
+
+  def test_main_changing_only_other_files_leaves_it_unaffected
+    pull, = fetch(main_files: %w[app/models/user.rb])
+    assert_equal [2, true, nil, "main99"], pull.values_at(:behind, :unaffected, :affected_by, :main)
+  end
+
+  def test_main_changing_the_gemfile_affects_it
+    same = { "uri" => "1.0.0" }
+    pull, = fetch(main_files: %w[Gemfile Gemfile.lock], locks: { "base00" => same, "main99" => same, "aaa111" => { "uri" => "1.0.1" } })
+    assert_equal [false, "main changed Gemfile", nil], pull.values_at(:unaffected, :affected_by, :on_main)
+  end
+
+  def test_the_lockfiles_are_read_at_the_three_commits_and_compared
+    locks = { "base00" => { "uri" => "1.0.0", "pg" => "1.5.0" }, "main99" => { "uri" => "1.0.0", "pg" => "1.5.1" }, "aaa111" => { "uri" => "1.0.1", "pg" => "1.5.0" } }
+    assert_equal true, fetch(main_files: %w[Gemfile.lock], locks: locks).first[:unaffected]
+    locks["main99"] = { "uri" => "1.0.2", "pg" => "1.5.0" }
+    assert_equal "main moved uri, which it moves too", fetch(main_files: %w[Gemfile.lock], locks: locks).first[:affected_by]
+  end
+
+  PULL = { number: 7, branch: "harness/gem-uri-1.0.1", head: "aaa111", main: "main99abcdef" }.freeze
+  MERGED = { "sha" => "ccc333", "parents" => [{ "sha" => "aaa111" }, { "sha" => "main99abcdef" }] }.freeze
+
+  def update(current: api_pull, merged: MERGED)
+    app = FakeApp.new({ [:get, "pulls/7"] => current, [:post, "merges"] => merged, [:patch, "pulls/7"] => {} })
+    [HarnessPulls.update(app, owner: "o", repo: "r", pull: PULL, now: Time.utc(2026, 12, 11)), app]
+  end
+
+  def test_update_merges_the_main_that_was_read_and_records_the_new_head
+    result, app = update
+    assert_equal [:updated, "ccc333"], result
+    _, _, merge = app.asked.find { |method, path,| [method, path] == [:post, "merges"] }
+    assert_equal ["harness/gem-uri-1.0.1", "main99abcdef"], merge.values_at(:base, :head)
+    body = app.asked.last.last[:body]
+    assert_includes body, "<!-- harness-head: ccc333 -->"
+    refute_includes body, "aaa111"
+    assert_includes body, "Brought up to date with `main` at `main99a` on 2026-12-11 without redoing the work"
+    assert_operator body.index("Brought up to date"), :<, body.index("<!-- harness-key")
+  end
+
+  def test_a_second_update_replaces_the_first_note
+    once = update.last.asked.last.last[:body]
+    twice = update(current: api_pull(body: once, sha: "ccc333"), merged: MERGED).first
+    assert_equal :left, twice.first # PULL still says aaa111: what was read is no longer what is there
+
+    app = FakeApp.new({ [:get, "pulls/7"] => api_pull(body: once, sha: "ccc333"), [:patch, "pulls/7"] => {},
+                        [:post, "merges"] => { "sha" => "ddd444", "parents" => [{ "sha" => "ccc333" }, { "sha" => "main99abcdef" }] } })
+    HarnessPulls.update(app, owner: "o", repo: "r", pull: PULL.merge(head: "ccc333"), now: Time.utc(2026, 12, 12))
+    body = app.asked.last.last[:body]
+    assert_equal 1, body.scan("Brought up to date").size
+    assert_includes body, "on 2026-12-12"
+  end
+
+  def test_a_conflict_changes_nothing
+    result, app = update(merged: GithubApp::Error.new("GitHub POST /merges: 409 Merge conflict", 409))
+    assert_equal [:conflict], result
+    assert_nil app.asked.find { |method,| method == :patch }
+  end
+
+  def test_any_other_refusal_is_raised
+    assert_raises(GithubApp::Error) { update(merged: GithubApp::Error.new("GitHub POST /merges: 502", 502)) }
+  end
+
+  def test_whether_main_already_has_it_is_read_from_the_lockfiles_and_only_when_main_changed_the_lockfile
+    locks = { "base00" => { "uri" => "1.0.0" }, "main99" => { "uri" => "1.0.1" }, "aaa111" => { "uri" => "1.0.1" } }
+    pull, app = fetch(main_files: %w[Gemfile.lock], locks: locks)
+    assert_equal ["uri 1.0.1"], pull[:on_main]
+    assert_equal 3, app.asked.count { |_, path,| path.start_with?("contents/") } # each lockfile is read once
+    assert_nil fetch(main_files: %w[README.md]).first[:on_main]
+  end
+
+  def test_close_closes_it_and_says_why_in_the_body
+    app = FakeApp.new({ [:get, "pulls/7"] => api_pull, [:patch, "pulls/7"] => {} })
+    result = HarnessPulls.close(app, owner: "o", repo: "r", pull: PULL.merge(on_main: ["uri 1.0.1"]), now: Time.utc(2026, 12, 11))
+    assert_equal [:closed], result
+    assert_equal [{ pull_requests: "write" }], app.permissions
+    patch = app.asked.last.last
+    assert_equal "closed", patch[:state]
+    assert_includes patch[:body], "Closed by the harness on 2026-12-11: `main` already has what this proposes (uri 1.0.1)."
+    assert HarnessPulls.parse(api_pull(body: patch[:body], state: "closed"))[:closed_by_harness]
+    refute HarnessPulls.parse(api_pull(state: "closed"))[:closed_by_harness]
+  end
+
+  def test_close_leaves_a_pull_request_that_is_not_as_it_was_read
+    [api_pull(sha: "bbb222"), api_pull(state: "closed"), api_pull(body: "no marker")].each do |current|
+      app = FakeApp.new({ [:get, "pulls/7"] => current })
+      assert_equal :left, HarnessPulls.close(app, owner: "o", repo: "r", pull: PULL.merge(on_main: ["uri 1.0.1"])).first
+      assert_equal [:get], app.asked.map(&:first)
+    end
+  end
+
+  def test_a_branch_that_is_not_as_the_harness_left_it_is_not_touched
+    [api_pull(sha: "bbb222"), api_pull(state: "closed"), api_pull(body: "no marker")].each do |current|
+      result, app = update(current: current)
+      assert_equal :left, result.first
+      assert_equal [:get], app.asked.map(&:first)
+    end
+  end
+
+  def test_a_push_during_the_merge_is_not_passed_off_as_the_harnesss
+    result, app = update(merged: { "sha" => "ccc333", "parents" => [{ "sha" => "someone" }, { "sha" => "main99abcdef" }] })
+    assert_equal [:left, "its branch was pushed to while it was being brought up to date"], result
+    assert_nil app.asked.find { |method,| method == :patch }
+  end
+end

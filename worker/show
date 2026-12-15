@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Print a readable summary of a run's event stream: worker/show runs/<id>"""
+import json, sys
+for i, line in enumerate(open(sys.argv[1].rstrip("/") + "/events.jsonl")):
+    e = json.loads(line); t = e.get("type")
+    if t == "system":
+        print(f"{i} system {e.get('subtype','')}: model={e.get('model')} tools={e.get('tools')} mode={e.get('permissionMode')}")
+    elif t in ("assistant", "user"):
+        for c in e["message"]["content"]:
+            if isinstance(c, str): print(f"{i} {t} text: {c[:300]}"); continue
+            k = c["type"]
+            if k == "text": print(f"{i} {t} text: {c['text'][:700]}")
+            elif k == "tool_use": print(f"{i} {t} tool_use {c['name']} {json.dumps(c['input'])[:120]}")
+            elif k == "tool_result":
+                body = c.get("content"); body = body if isinstance(body, str) else json.dumps(body)
+                print(f"{i} {t} tool_result{' ERROR' if c.get('is_error') else ''}: {body[:200]!r}")
+            else: print(f"{i} {t} {k}")
+    elif t == "result":
+        print(f"{i} result {e.get('subtype')}: turns={e.get('num_turns')} cost=${e.get('total_cost_usd',0):.4f} ms={e.get('duration_ms')} is_error={e.get('is_error')}")
+        for d in e.get("permission_denials") or []: print(f"   denied: {d.get('tool_name')} {json.dumps(d.get('tool_input'))[:120]}")
+    else:
+        print(f"{i} {t} {e.get('subtype','')}")

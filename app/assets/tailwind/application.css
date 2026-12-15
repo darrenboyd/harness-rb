@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* Semantic design tokens. Use these names in views rather than raw palette colors. */
+@theme {
+  --color-canvas: var(--color-zinc-50);
+  --color-surface: var(--color-white);
+  --color-line: var(--color-zinc-200);
+  --color-ink: var(--color-zinc-900);
+  --color-muted: var(--color-zinc-500);
+  --color-idle: var(--color-zinc-100);
+  --color-idle-ink: var(--color-zinc-700);
+  --color-active: var(--color-blue-50);
+  --color-active-ink: var(--color-blue-800);
+  --color-notice: var(--color-emerald-50);
+  --color-notice-ink: var(--color-emerald-800);
+  --color-alert: var(--color-amber-50);
+  --color-alert-ink: var(--color-amber-900);
+}

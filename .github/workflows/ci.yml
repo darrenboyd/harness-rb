@@ -1,0 +1,54 @@
+# Every check the harness has, on every push to main and every pull request.
+#
+# It runs bin/ci, the same command used on a laptop, so the two can't disagree about what
+# passing means. It needs no secret and reaches no worker machine: the tests stand in for
+# GitHub, Docker and the model. That is also what lets it run on a fork.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The workflow reads the code and does nothing else on GitHub.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      RAILS_ENV: test
+      CI: "true"
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/harness_test
+
+    steps:
+      # Actions are pinned to a commit, not a tag that can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          bundler-cache: true # the Ruby version comes from .ruby-version
+
+      - run: bin/ci
