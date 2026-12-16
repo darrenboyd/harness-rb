@@ -13,7 +13,7 @@ require "time"
 #               an open one how far behind main it is, whether main already has what it
 #               proposes, whether what main changed could affect it, and whether its branch is
 #               still as the harness left it
-#   ledger      what earlier runs of the job tried: key => [{ "outcome", "at", "run" }, ...]
+#   ledger      what earlier runs of the job tried: key => [{ "outcome", "at", "run", "gems" }, ...]
 #               (Run.history, from the runs table). A person asking for parked work to be tried
 #               again is an entry too, with the outcome "retry": coming after the run that
 #               failed, it is what makes the work no longer parked, once.
@@ -49,6 +49,16 @@ module Decide
     urgent, rest = decisions.partition { |d| d.action == :attempt && d.candidates.first["advisories"].any? }
     urgent = [Decision.new(urgent.flat_map(&:candidates), :attempt, "fixes known advisories; attempted together")] if urgent.size > 1
 
+    # Gems of one family go together: they are made to work with each other, and one review
+    # does for all of them (jobs/gems/family.rb). Not one that is being tried alone because doing
+    # them together came to nothing.
+    attempts, rest = rest.partition { |d| d.action == :attempt }
+    attempts = attempts.group_by { |d| (!alone?(d.candidates.first, ledger) && d.candidates.first["family"]) || d.names.first }.values.map do |ds|
+      next ds.first if ds.one?
+      Decision.new(ds.flat_map(&:candidates), :attempt, "a family, attempted together: #{ds.map { |d| "#{d.names.first} #{d.reason}" }.join("; ")}")
+    end
+    rest += attempts
+
     # A pull request that answers several pieces of work is refreshed, or brought up to date,
     # once, as one piece.
     refresh, rest = rest.partition { |d| %i[refresh update].include?(d.action) }
@@ -57,7 +67,7 @@ module Decide
     # Finish what's started before starting anything new. Then lowest risk first, and no more
     # open pull requests than the cap. A refresh opens nothing, so it doesn't count against it,
     # and a pull request about to be closed leaves its place free.
-    ordered = close + refresh + urgent + rest.sort_by { |d| [d.action == :attempt ? 0 : 1, d.candidates.first["tier"] || 9, d.names.first] }
+    ordered = close + refresh + urgent + rest.sort_by { |d| [d.action == :attempt ? 0 : 1, d.candidates.map { |c| c["tier"] || 9 }.max, d.names.first] }
     room = OPEN_PULLS_CAP - open_pulls.size
     ordered.each do |d|
       next unless d.action == :attempt
@@ -86,6 +96,7 @@ module Decide
 
     history = ledger[key] || []
     last = history.last
+    return [:attempt, "#{candidate["tier_reasons"].join("; ")}; alone, since #{last["run"]} couldn't do its family together"] if alone?(candidate, ledger)
     case last && last["outcome"]
     when "not_moved"
       wait = RETRY_NOT_MOVED_AFTER - (now - Time.parse(last["at"]))
@@ -96,6 +107,14 @@ module Decide
       return [:parked, "two runs in a row died, the last #{last["run"]}; needs a person"] if history[-2] && history[-2]["outcome"] == "died"
     end
     [:attempt, candidate["tier_reasons"].join("; ")]
+  end
+
+  # Was this gem last tried with others of its family, and held up by one of them? All it takes is
+  # one that bundler won't move. Then each is tried by itself, once, and what comes of that counts.
+  # Gems with advisories aren't: they were together because none can pass alone.
+  def alone?(candidate, ledger)
+    last = (ledger[candidate["key"]] || []).last
+    !last.nil? && last["gems"].to_i > 1 && %w[not_moved refused].include?(last["outcome"]) && candidate["advisories"].empty?
   end
 
   # An open pull request that main has moved past. Its checks and its evidence describe a main

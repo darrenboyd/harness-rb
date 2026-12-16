@@ -120,6 +120,34 @@ class DecideTest < Minitest::Test
     assert_equal ["rack+websocket-driver", "aaa"], result.keys
   end
 
+  def family(name, tier: 0) = candidate(name, tier: tier).merge("family" => "rspec-core+rspec-mocks+rspec-support")
+
+  def test_a_family_goes_together_at_its_highest_tier
+    decisions = Decide.call(candidates: [family("rspec-core"), candidate("puma"), family("rspec-mocks", tier: 2), candidate("uri", tier: 0)], pulls: [], ledger: {}, now: NOW)
+    assert_equal [%w[uri], %w[puma], %w[rspec-core rspec-mocks]], decisions.map(&:names)
+    assert_equal "a family, attempted together: rspec-core patch, runtime; rspec-mocks patch, runtime", decisions.last.reason
+  end
+
+  def test_a_family_counts_once_against_the_cap
+    result = decide([family("rspec-core"), family("rspec-mocks"), candidate("puma")], pulls: [pull(1, "open"), pull(2, "open")])
+    assert_equal({ "rspec-core+rspec-mocks" => :attempt, "puma" => :wait }, result.transform_values(&:first))
+  end
+
+  def test_what_cannot_be_attempted_stays_out_of_its_family
+    ledger = { "shop:gem:rspec-core:1.0.1" => [{ "outcome" => "broke", "at" => "2026-12-05T12:00:00Z", "run" => "a1", "gems" => 1 }] }
+    result = decide([family("rspec-core"), family("rspec-mocks"), family("rspec-support"), candidate("rspec-rails", nil)], ledger: ledger)
+    assert_equal({ "rspec-mocks+rspec-support" => :attempt, "rspec-core" => :parked, "rspec-rails" => :skip }, result.transform_values(&:first))
+  end
+
+  def test_a_family_that_could_not_be_done_together_is_tried_one_at_a_time_once
+    tried = ->(gems, outcome = "refused") { %w[core mocks].to_h { |n| ["shop:gem:rspec-#{n}:1.0.1", [{ "outcome" => outcome, "at" => "2026-12-05T12:00:00Z", "run" => "a1", "gems" => gems }]] } }
+    both = [family("rspec-core"), family("rspec-mocks")]
+    assert_equal({ "rspec-core" => :attempt, "rspec-mocks" => :attempt }, decide(both, ledger: tried.(2)).transform_values(&:first))
+    assert_equal({ "rspec-core" => :attempt, "rspec-mocks" => :attempt }, decide(both, ledger: tried.(2, "not_moved")).transform_values(&:first))
+    assert_equal %i[parked parked], decide(both, ledger: tried.(1)).values.map(&:first)
+    assert_equal %i[parked parked], decide(both, ledger: tried.(2, "broke")).values.map(&:first)
+  end
+
   def test_a_pull_request_main_cannot_have_affected_is_brought_up_to_date_not_redone
     result = decide([candidate("puma")], pulls: [pull(30, "open", keys: ["shop:gem:puma:1.0.1"], behind: 2, unaffected: true, affected_by: nil)])
     assert_equal [:update, "#30 is 2 commits behind main, and nothing main changed can affect it; bringing its branch up to date"], result["puma"]

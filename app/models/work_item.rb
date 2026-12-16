@@ -65,8 +65,25 @@ class WorkItem < ApplicationRecord
         item.update!(pull_number: pull[:number], pull_url: pull[:url],
                      pull_behind: pull[:state] == "open" ? pull[:behind] : nil)
       end
+      sync_moved_along(project, pulls, by_key.keys)
     end
     by_key.size
+  end
+
+  # Work nobody proposed by itself, because a pull request for something else does it too: bundler
+  # had to move phlex-rails to move phlex. It is in review while that pull request is open and
+  # merged with it, and if that comes to nothing it is queued again.
+  def self.sync_moved_along(project, pulls, proposed)
+    where(project:, state: %w[queued in_review]).where.not(key: proposed).each do |item|
+      name, target = item.key.split(":").last(2)
+      does = ->(pull) { pull[:moved_to].to_h[name]&.then { Gem::Version.new(it) >= Gem::Version.new(target) } }
+      if (pull = pulls.find { it[:state] == "open" && does.(it) })
+        item.update!(state: "in_review", reason: "##{pull[:number]} moves it too", pull_number: pull[:number], pull_url: pull[:url], pull_behind: pull[:behind])
+      elsif item.state == "in_review" && (pull = pulls.find { it[:number] == item.pull_number })
+        next item.update!(state: "merged", pull_behind: nil) if pull[:state] == "merged" && does.(pull)
+        item.update!(state: "queued", reason: "##{pull[:number]} was to move it too, and #{pull[:state] == "open" ? "no longer does" : "was closed without merging"}", pull_number: nil, pull_url: nil, pull_behind: nil)
+      end
+    end
   end
 
   # Take in a detector's findings for one project. Each candidate with something to move becomes a
@@ -81,7 +98,9 @@ class WorkItem < ApplicationRecord
     transaction do
       candidates.each do |c|
         item = find_or_initialize_by(key: c["key"])
-        if item.new_record? # detection never moves existing work, or rewrites why it is where it is
+        # Detection never moves existing work, or rewrites why it is where it is. But work that was
+        # given up only because it was no longer detected is wanted again when it is.
+        if item.new_record? || (item.state == "abandoned" && item.pull_number.nil?)
           item.state = c["tier"] == 3 ? "needs_human" : "queued"
           item.reason = Array(c["tier_reasons"]).join("; ")
         end
