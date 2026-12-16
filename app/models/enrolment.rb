@@ -11,8 +11,7 @@ require Rails.root.join("jobs/project_config")
 class Enrolment
   Check = Data.define(:name, :ok, :detail)
 
-  # What the harness asks the App for when it works: push a branch, open and close pull requests.
-  NEEDS = { "contents" => "write", "pull_requests" => "write" }.freeze
+  NEEDS = GithubApp::NEEDS
   LEVELS = %w[read write admin].freeze
   FULL_NAME = %r{\A[\w.-]+/[\w.-]+\z}
 

@@ -1,0 +1,42 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Create the harness's own GitHub App, with the permissions it needs and no others.
+#
+#   control/create-github-app                  # owned by your account
+#   control/create-github-app --org acme       # owned by an organization
+#   ... --name acme-harness                    # or choose the name on GitHub's page
+#   ... --port 4567                            # to reach it from another machine's browser
+#   ... --key-dir DIR                          # where the key goes (~/.config/harness)
+#
+# It prints an address to open in a browser signed in to GitHub. It needs Ruby and nothing else.
+require "optparse"
+require_relative "new_app"
+
+options = { key_dir: File.join(Dir.home, ".config/harness") }
+OptionParser.new do |parser|
+  parser.banner = "usage: control/create-github-app [options]"
+  parser.on("--org NAME") { options[:org] = it }
+  parser.on("--name NAME") { options[:name] = it }
+  parser.on("--port PORT", Integer) { options[:port] = it }
+  parser.on("--key-dir DIR") { options[:key_dir] = it }
+end.parse!
+abort "unknown: #{ARGV.join(" ")}" if ARGV.any?
+root = File.expand_path("..", __dir__)
+abort "keep the key out of this repo: choose another --key-dir" if "#{File.expand_path(options[:key_dir])}/".start_with?("#{root}/")
+
+begin
+  creating = NewApp.new(**options)
+  puts "Open this in a browser signed in to GitHub:", "", "  #{creating.url}", ""
+  puts "If that browser is on another machine, run this there first:", "", "  ssh -L #{creating.port}:localhost:#{creating.port} <this machine>", ""
+  puts "Waiting. Ctrl-C to give up."
+  $stdout.flush
+  made = creating.call
+  puts "", "Created #{made[:slug]}. Save these two lines in .envrc:", ""
+  puts "  export HARNESS_GITHUB_APP_ID=#{made[:id]}", "  export HARNESS_GITHUB_APP_KEY_PATH=#{made[:key]}", ""
+  puts "Then choose the repositories it may work on:", "", "  #{made[:install]}"
+rescue NewApp::Failed => e
+  abort e.message
+rescue Interrupt
+  abort "\nGiven up. Nothing was saved."
+end

@@ -74,8 +74,9 @@ The harness never does, but that should be GitHub's rule and not only its own.
 - A Linux machine with sudo, for the workers. It can be the machine the harness runs on.
 - An Anthropic API key used for nothing else, in a workspace with a spending limit. It is only
   used for repairs.
-- To run the harness: the Ruby in `.ruby-version`, Postgres, and the `docker`, `ssh`, `git` and
-  `python3` commands.
+- To run the harness: the Ruby in `.ruby-version`; Postgres, with a role of your own that can
+  create databases; and the `docker` (with buildx), `ssh`, `git` and `python3` commands. On
+  Ubuntu, building the gems also needs `build-essential libpq-dev libyaml-dev`.
 - Projects that are Rails apps using Bundler and Postgres, with tests and CI worth trusting. The
   harness is only as good as the checks it runs.
 
@@ -83,14 +84,18 @@ The harness never does, but that should be GitHub's rule and not only its own.
 
 The order matters: each step is checked by a later one.
 
-1. **[Create a GitHub App](guides/github-app.md)** and install it on the repositories you choose.
-2. **[Prepare a worker machine](guides/worker-machine.md).** It ends with `worker/check-machine`,
-   which must pass.
-3. **Install the harness.**
+1. **Install the harness.**
 
        git clone <this repository> harness-rb && cd harness-rb
-       cp .envrc.example .envrc      # fill it in; load it with direnv, or source it
+       cp .envrc.example .envrc      # filled in as you go; load it with direnv, or source it
        bin/setup --skip-server
+
+2. **[Create its GitHub App](guides/github-app.md)** and choose the repositories it may work on:
+
+       control/create-github-app
+
+3. **[Prepare a worker machine](guides/worker-machine.md).** It ends with `worker/check-machine`,
+   which must pass.
 
 4. **[Add a `.harness.yml`](guides/project-settings.md)** to each project, saying how to set it
    up and check it, and merge it to the default branch.
