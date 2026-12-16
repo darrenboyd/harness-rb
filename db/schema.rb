@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -72,6 +72,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_000001) do
     t.string "prompt_version"
     t.string "policy_version"
     t.string "harness_commit"
+    t.string "pushed_commit"
+    t.string "ci_state"
+    t.jsonb "ci_checks", default: [], null: false
+    t.datetime "ci_read_at"
     t.index ["project", "state"], name: "index_runs_on_project_and_state"
   end
 

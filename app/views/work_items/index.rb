@@ -81,6 +81,7 @@ class Views::WorkItems::Index < Views::Base
     a(href: run_path(run), class: "font-medium text-active-ink underline") { "#{run.kind}: #{run.outcome&.tr("_", " ") || "running"}" }
     plain ", "
     timestamp(run.finished_at || run.started_at)
+    div(class: run.ci_disagrees? ? "font-medium text-alert-ink" : "") { "CI #{run.ci_state.tr("_", " ")}" } if run.ci_state
   end
 
   # For work a run parked: ask for one more try. The next job takes it up.

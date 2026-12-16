@@ -158,4 +158,11 @@ class HarnessPullsTest < Minitest::Test
     assert_equal [:left, "its branch was pushed to while it was being brought up to date"], result
     assert_nil app.asked.find { |method,| method == :patch }
   end
+
+  def test_reads_which_run_made_it_and_whether_main_was_merged_in
+    body = BODY.sub("`a1`", "`a20261216-154014`")
+    note = "Brought up to date with `main` at `52fd180` on 2026-12-12 without redoing the work: nothing.\n\n"
+    assert_equal ["a20261216-154014", false], HarnessPulls.parse(api_pull(body:)).values_at(:run, :brought_up_to_date)
+    assert_equal ["a20261216-154014", true], HarnessPulls.parse(api_pull(body: body.sub("<!--", "#{note}<!--"))).values_at(:run, :brought_up_to_date)
+  end
 end

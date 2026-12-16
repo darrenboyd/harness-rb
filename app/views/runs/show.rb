@@ -25,6 +25,7 @@ class Views::Runs::Show < Views::Base
   def facts
     dl(class: "mb-8 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 rounded-lg border border-line bg-surface p-4 text-sm") do
       fact("Outcome") { @run.outcome ? plain(@run.outcome.tr("_", " ")) : plain("still running, lease until #{@run.lease_expires_at&.to_fs(:long)}") }
+      fact("GitHub CI") { ci }
       fact("Work") { @run.work_items.each { |item| div { plain "#{item.title} (#{item.state.tr("_", " ")})" } } }
       fact("Project") { plain @run.project }
       fact("Started from") { plain(@run.base_commit ? "main at #{@run.base_commit[0, 7]}" : "—") }
@@ -37,6 +38,28 @@ class Views::Runs::Show < Views::Base
       fact("Rules") { plain(@run.policy_version || "—") }
       fact("Harness") { plain(@run.harness_commit ? @run.harness_commit.sub(/\A(\h{7})\h+/, '\1') : "—") }
     end
+  end
+
+  # What the project's own CI said. The checks further down are the worker's.
+  def ci
+    return plain(@run.finished_at ? "nothing was pushed, or it isn't known what was" : "—") unless @run.pushed_commit
+
+    case @run.ci_state
+    when nil then plain "not asked yet"
+    when "not_allowed" then plain "the GitHub App may not read it"
+    when "none" then plain "none ran, so nothing but the worker's own checks speaks for this"
+    else plain @run.ci_state.capitalize
+    end
+    plain " on #{@run.pushed_commit[0, 7]}"
+    p(class: "mt-1 rounded bg-alert px-2 py-1 text-alert-ink") { "The worker's checks passed and GitHub's didn't." } if @run.ci_disagrees?
+    @run.ci_checks.each do |check|
+      div(class: "text-muted") { link_if_web(check["url"]) { "#{check["name"]}: #{check["result"]}" } }
+    end
+  end
+
+  # A CI service names its own page, so only a web address becomes a link.
+  def link_if_web(url, &)
+    url.to_s.start_with?("https://") ? a(href: url, class: "underline", &) : span(&)
   end
 
   def fact(name, &)

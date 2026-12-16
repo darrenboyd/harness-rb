@@ -90,6 +90,7 @@ Dir.mktmpdir("harness-propose") do |dir|
     # Replace the branch, but only if it is still at the commit just checked. If someone pushes
     # in between, git refuses, and their work stays.
     git.("push", "--quiet", "--force-with-lease=refs/heads/#{branch}:#{left_at}", "origin", "HEAD:refs/heads/#{branch}")
+    File.write("#{run}/pushed-commit", git.("rev-parse", "HEAD"))
     pr = app.request(:patch, "#{pulls}/#{refresh}", auth: token.value, body: { title: proposal.title, body: body })
     File.write("#{run}/pull-request", "#{pr.fetch("html_url")}\n")
     next puts("refreshed #{pr.fetch("html_url")} onto main at #{proposal.base[0, 7]}")
@@ -101,6 +102,7 @@ Dir.mktmpdir("harness-propose") do |dir|
   end
 
   git.("push", "--quiet", "origin", "HEAD:refs/heads/#{branch}")
+  File.write("#{run}/pushed-commit", git.("rev-parse", "HEAD"))
   pr = app.request(:post, pulls, auth: token.value,
                    body: { title: proposal.title, head: branch, base: app.default_branch(owner: OWNER, repo: REPO, auth: token.value), body: body, draft: proposal.draft? })
   File.write("#{run}/pull-request", "#{pr.fetch("html_url")}\n")

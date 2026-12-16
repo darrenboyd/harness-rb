@@ -23,9 +23,10 @@ require "time"
 
 class GithubApp
   API = "https://api.github.com"
-  # Everything the harness asks of a repo: push a branch, and open, edit and close pull requests.
+  # Everything the harness asks of a repo: push a branch, open, edit and close pull requests, and
+  # read how CI went on what it pushed (which CI services report in one of two ways).
   # GitHub adds read access to metadata by itself.
-  NEEDS = { "contents" => "write", "pull_requests" => "write" }.freeze
+  NEEDS = { "contents" => "write", "pull_requests" => "write", "checks" => "read", "statuses" => "read" }.freeze
 
   # A request GitHub answered with an error. The status tells a refusal that means something (a
   # merge that conflicts is a 409) from one that doesn't.
