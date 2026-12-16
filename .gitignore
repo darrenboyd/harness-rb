@@ -18,3 +18,8 @@
 /config/*.key
 /.env*
 !/.envrc.example
+
+# A deployment's own settings. The examples beside them are what is shared.
+/config/deploy.yml
+/.kamal/*
+!/.kamal/secrets.example

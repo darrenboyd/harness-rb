@@ -23,6 +23,8 @@ servers:
       clear:
         # As seen from inside a container, so an address may be needed where a name isn't known.
         HARNESS_DOCKER_HOST: ssh://harness@<worker-machine>
+        # The machine's public key, as `ssh-keyscan -t ed25519 <worker-machine>` prints it.
+        HARNESS_WORKER_KNOWN_HOSTS: <worker-machine> ssh-ed25519 <key>
       secret:
         - HARNESS_WORKER_API_KEY
         - HARNESS_GITHUB_APP_ID

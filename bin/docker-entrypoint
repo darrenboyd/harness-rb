@@ -9,9 +9,11 @@ fi
 # that machine. Its key arrives as a secret; ssh wants a file. Once written, the variable is
 # dropped, so the app and everything it starts never see it.
 if [ -n "${HARNESS_WORKER_SSH_KEY_BASE64:-}" ]; then
+  # The machine's own key, so this one can't be offered to another machine in its place. Not a secret.
+  : "${HARNESS_WORKER_KNOWN_HOSTS:?set it to what ssh-keyscan prints for the worker machine (guides/deploying.md)}"
   mkdir -p ~/.ssh && chmod 700 ~/.ssh
   (umask 077 && echo "$HARNESS_WORKER_SSH_KEY_BASE64" | base64 -d > ~/.ssh/id_ed25519)
-  cp /rails/config/worker_known_hosts ~/.ssh/known_hosts
+  echo "$HARNESS_WORKER_KNOWN_HOSTS" > ~/.ssh/known_hosts
   unset HARNESS_WORKER_SSH_KEY_BASE64
 fi
 
