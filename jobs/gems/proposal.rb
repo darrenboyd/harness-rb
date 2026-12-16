@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "json"
 require "yaml"
 require_relative "baseline"
@@ -42,11 +43,19 @@ class Proposal
   def other_moves = guards["moves"].reject { |m| m["why"] == "planned" }
   def advisories = plan["gems"].flat_map { |g| g["advisories"] || [] }
 
-  def topic = "gem-#{planned_moves.map { |m| "#{m["name"]}-#{m["to"]}" }.join("-")}".downcase.gsub(/[^a-z0-9.-]/, "-")
+  # Every gem and its version. A large family would make a name too long to push, so it is named
+  # for its first gem, with a digest of them all to keep it from being taken for another.
+  def topic
+    gems = planned_moves.map { |m| "#{m["name"]}-#{m["to"]}" }
+    name = gems.join("-")
+    name = "#{gems.first}-and-#{gems.size - 1}-more-#{Digest::SHA256.hexdigest(name)[0, 8]}" if name.size > 120
+    "gem-#{name}".downcase.gsub(/[^a-z0-9.-]/, "-")
+  end
 
   def title
     moves = planned_moves.map { |m| "#{m["name"]} from #{m["from"]} to #{m["to"]}" }
     list = moves.size > 2 ? "#{moves[0..-2].join(", ")} and #{moves.last}" : moves.join(" and ")
+    list = "#{moves.first} and #{moves.size - 1} gems that go with it" if list.size > 180 # GitHub takes 256 characters
     return "Lift the hold on #{planned_moves.map { |m| m["name"] }.join(" and ")}: #{list}" if plan["lift_hold"]
     advisories.any? ? "Update #{list} for security advisories" : "Bump #{list}"
   end
@@ -100,10 +109,13 @@ class Proposal
       .gsub(/\n{3,}/, "\n\n")
   end
 
+  # The pieces of work this run answers.
+  def keys = plan["gems"].map { |g| g["key"] }
+
   # Hidden lines the harness reads back later, to recognise work it has already proposed: one for
   # each piece of work this pull request answers, and one for each gem it moves.
   def markers
-    (plan["gems"].map { |g| "<!-- harness-key: #{g["key"]} -->" } +
+    (keys.map { |key| "<!-- harness-key: #{key} -->" } +
       guards["moves"].map { |m| "<!-- harness-move: #{m["name"]} #{m["to"]} -->" }).join("\n")
   end
 

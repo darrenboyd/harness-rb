@@ -131,8 +131,8 @@ class Run < ApplicationRecord
   # A person's request to try parked work again is part of that history, as the outcome "retry".
   def self.history(project)
     runs = finished.joins(:work_items).where(work_items: { project: }).order(:finished_at, :id)
-                   .pluck("work_items.key", :outcome, :finished_at, :record)
-                   .map { |key, outcome, at, record| [ key, { "outcome" => outcome, "at" => at.utc.iso8601, "run" => record || "-" } ] }
+                   .pluck("work_items.key", :outcome, :finished_at, :record, Arel.sql("(SELECT COUNT(*) FROM runs_work_items WHERE run_id = runs.id)"))
+                   .map { |key, outcome, at, record, gems| [ key, { "outcome" => outcome, "at" => at.utc.iso8601, "run" => record || "-", "gems" => gems } ] }
     asked = WorkItem.where(project:).where("retries <> '[]'").pluck(:key, :retries)
                     .flat_map { |key, retries| retries.map { [ key, { "outcome" => "retry", "at" => it["at"], "run" => "-" } ] } }
     # Sorted by time, with a request after a run that ended in the same second: it was made about that run.

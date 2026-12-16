@@ -52,5 +52,5 @@ mkdir -p "${HARNESS_DATA:-.}/detections"
 out="${HARNESS_DATA:-.}/detections/$project-$stamp.json"
 docker exec "$container" ruby /home/worker/detect.rb > "$out"
 
-control/tier "$out" "$project" "$commit" "$work/project.json"
+control/tier "$out" "$project" "$commit" "$work/project.json" "$work/repo/Gemfile.lock"
 echo "-> $out"

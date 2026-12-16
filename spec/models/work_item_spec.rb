@@ -37,6 +37,16 @@ RSpec.describe WorkItem do
     expect(described_class.order(:key).pluck(:key, :state)).to eq([[ "shop:gem:puma:1.0.1", "abandoned"], ["shop:gem:puma:1.0.2", "queued" ]])
   end
 
+  it "queues abandoned work again when it is detected again, but not work whose pull request was closed" do
+    both = detection(candidate("puma", "1.0.1"), candidate("rack", "1.0.1"))
+    described_class.import_detection(both)
+    described_class.import_detection(detection)
+    described_class.find_by!(key: "shop:gem:rack:1.0.1").update!(pull_number: 30)
+    described_class.import_detection(both)
+
+    expect(described_class.order(:key).pluck(:state, :reason)).to eq([ [ "queued", "patch, runtime" ], [ "abandoned", "no longer detected: the gem moved on, or a newer version replaced this one" ] ])
+  end
+
   it "does not abandon work that has gone past queued" do
     described_class.import_detection(detection(candidate("puma", "1.0.1")))
     described_class.sole.update!(state: "in_review")
@@ -144,6 +154,40 @@ RSpec.describe WorkItem do
       described_class.sync_pulls("shop", [ pull(26, "closed", "shop:gem:rack:1.0.1"), pull(27, "merged", "shop:gem:rack:1.0.1") ])
 
       expect(described_class.sole).to have_attributes(state: "merged", pull_number: 27)
+    end
+
+    describe "work another pull request does too" do
+      let(:item) { described_class.find_by!(key: "shop:gem:phlex-rails:3.0.0") }
+      let(:phlex) { pull(31, "open", "shop:gem:phlex:3.0.0", behind: 0).merge(moved_to: { "phlex" => "3.0.0", "phlex-rails" => "3.0.0" }) }
+
+      before do
+        described_class.import_detection(detection(candidate("phlex", "3.0.0"), candidate("phlex-rails", "3.0.0")))
+        described_class.sync_pulls("shop", [ phlex ])
+      end
+
+      it "is in review with it, and merged with it" do
+        expect(item).to have_attributes(state: "in_review", pull_number: 31, reason: "#31 moves it too")
+
+        described_class.sync_pulls("shop", [ phlex.merge(state: "merged") ])
+        expect(item.reload.state).to eq("merged")
+      end
+
+      it "is queued again when that is closed, or no longer moves it" do
+        described_class.sync_pulls("shop", [ phlex.merge(state: "closed") ])
+        expect(item.reload).to have_attributes(state: "queued", pull_number: nil, reason: "#31 was to move it too, and was closed without merging")
+
+        described_class.sync_pulls("shop", [ phlex ])
+        described_class.sync_pulls("shop", [ phlex.merge(moved_to: { "phlex" => "3.0.0" }) ])
+        expect(item.reload).to have_attributes(state: "queued", reason: "#31 was to move it too, and no longer does")
+      end
+
+      it "stays queued when it isn't moved far enough, and parked work stays parked" do
+        described_class.import_detection(detection(candidate("uri", "1.2.0"), candidate("rack", "2.0.0")))
+        described_class.find_by!(key: "shop:gem:rack:2.0.0").update!(state: "needs_human")
+        described_class.sync_pulls("shop", [ phlex.merge(moved_to: { "uri" => "1.1.0", "rack" => "2.0.0" }) ])
+
+        expect(described_class.where("key LIKE '%uri%' OR key LIKE '%rack%'").order(:key).pluck(:state)).to eq(%w[needs_human queued])
+      end
     end
 
     it "adds work it has never seen, proposed before the table existed" do

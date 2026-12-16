@@ -7,7 +7,7 @@
 module Versions
   # The rules: which tier a change is, what to do about it, what counts as a clean base, what a
   # diff may contain, what a pull request claims, and how an agent's report is checked.
-  POLICY = %w[jobs/gems/tier.rb jobs/gems/decide.rb jobs/gems/attempt_plan.rb jobs/gems/baseline.rb jobs/gems/planned_moved.rb
+  POLICY = %w[jobs/gems/tier.rb jobs/gems/family.rb jobs/gems/decide.rb jobs/gems/attempt_plan.rb jobs/gems/baseline.rb jobs/gems/planned_moved.rb
               jobs/gems/guards.rb jobs/gems/proposal.rb jobs/project_config.rb worker/check].freeze
   # What the harness tells an agent and lets it do: its standing rules, the task it writes, the
   # shape of the answer it demands, and the script holding the model and the tools allowed. The

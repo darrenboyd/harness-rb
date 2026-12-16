@@ -3,26 +3,30 @@
 
 # Say which project a detection file is for, add a tier to every candidate, and print a summary.
 #
-#   control/tier detections/<project>-<timestamp>.json <project> <commit> <project.json>
+#   control/tier detections/<project>-<timestamp>.json <project> <commit> <project.json> <Gemfile.lock>
 #
 # project.json is the project's own settings, as control/project-config read them from main.
 #
-# The facts came from a worker container. Two things are added here, on the trusted side. The
+# The facts came from a worker container. Three things are added here, on the trusted side. The
 # project's name goes on the file and in front of every key, so a container can't say its
 # findings belong to another project. And the tier is computed here, so the rule that decides
-# how much scrutiny a change gets is never run by the thing being scrutinized.
+# how much scrutiny a change gets is never run by the thing being scrutinized. So is which gems
+# go together, from the lockfile as it was cloned.
 
 require "json"
 require_relative "../jobs/gems/tier"
+require_relative "../jobs/gems/family"
 
-path, name, commit, settings = ARGV
-abort "usage: control/tier <detection.json> <project> <commit> <project.json>" unless settings
+path, name, commit, settings, lockfile = ARGV
+abort "usage: control/tier <detection.json> <project> <commit> <project.json> <Gemfile.lock>" unless lockfile
 detection = { "app" => name }.merge(JSON.parse(File.read(path)).except("app"))
 project = JSON.parse(File.read(settings))
+families = Family.all(File.read(lockfile))
 
 detection["candidates"].each do |c|
   c["key"] = "#{name}:#{c["key"]}" if c["key"]
   c["tier"], c["tier_reasons"] = Tier.for(c, sensitive: project["sensitive"])
+  c["family"] = families[c["name"]]
 end
 File.write(path, "#{JSON.pretty_generate(detection)}\n")
 
