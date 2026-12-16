@@ -14,20 +14,34 @@ RSpec.describe GemUpgradesJob do
   end
 
   it "works every project, and one project's failure doesn't stop the next" do
-    described_class.new.perform(out:)
+    described_class.new.work(out:)
 
     expect(jobs.map { it[:project].name }).to eq(%w[blog shop])
     expect(out.string).to include("blog failed: RuntimeError: no such image", "#### shop")
   end
 
   it "doesn't push unless this environment says the scheduled job may" do
-    described_class.new.perform(out:)
+    described_class.new.work(out:)
 
     expect(jobs.map { it[:push] }).to eq([ false, false ])
   end
 
+  it "takes nothing from the queue but who asked" do
+    described_class.new.perform("shop", project: "shop", push: true, dry: true, max: 50, repairs: 9, out: nil, by: "dana@example.com")
+
+    expect(jobs.map { it.slice(:push, :dry, :max, :repairs) }).to eq([ { push: false, dry: false, max: 2, repairs: 1 } ] * 2)
+    expect(JobRecord.sole).to have_attributes(started_by_person: "dana@example.com", dry: false)
+  end
+
+  it "shows who asked only when that is text, and not too much of it" do
+    described_class.new.perform(by: { "a" => 1 })
+    described_class.new.perform(by: "x" * 5000)
+
+    expect(JobRecord.order(:id).map { it.started_by_person&.length }).to eq([ nil, 200 ])
+  end
+
   it "works one project when asked" do
-    described_class.new.perform(project: "shop", out:)
+    described_class.new.work(project: "shop", out:)
 
     expect(jobs.map { it[:project].name }).to eq(%w[shop])
   end
@@ -35,7 +49,7 @@ RSpec.describe GemUpgradesJob do
   it "says so when there are no projects, and doesn't pass for a job that worked" do
     Project.delete_all
 
-    described_class.new.perform(out:)
+    described_class.new.work(out:)
 
     expect(jobs).to be_empty
     expect(out.string).to include("no projects")
@@ -60,7 +74,7 @@ RSpec.describe GemUpgradesJob do
     end
 
     it "says what started the job and what each project's turn decided" do
-      described_class.new.perform(out:)
+      described_class.new.work(out:)
 
       expect(JobRecord.sole).to have_attributes(started_by: "command", dry: false, state: "finished", problem: nil)
       expect(JobRecord.sole.projects.last).to include(
@@ -73,13 +87,13 @@ RSpec.describe GemUpgradesJob do
     end
 
     it "marks nothing as not reached in a dry job, which only decides" do
-      described_class.new.perform(dry: true, out:)
+      described_class.new.work(dry: true, out:)
 
       expect(JobRecord.sole.projects.last["decisions"].map { it["reached"] }).to eq([ nil, nil, nil ])
     end
 
     it "keeps the error of a turn that failed before any run existed" do
-      described_class.new.perform(out:)
+      described_class.new.work(out:)
 
       expect(JobRecord.sole.projects.first).to include("name" => "blog", "error" => "RuntimeError: detection failed: could not reach the index", "decisions" => [])
       expect(Run.count).to eq(0)
@@ -88,7 +102,7 @@ RSpec.describe GemUpgradesJob do
     it "records a job that had no projects to work" do
       Project.delete_all
 
-      described_class.new.perform(out:)
+      described_class.new.work(out:)
 
       expect(JobRecord.sole).to have_attributes(state: "finished", projects: [], problem: a_string_including("no projects"))
     end

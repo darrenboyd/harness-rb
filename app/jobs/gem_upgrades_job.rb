@@ -16,8 +16,16 @@ class GemUpgradesJob < ApplicationJob
     job.claimed_execution ? [ :running, job.claimed_execution.created_at ] : [ :queued, job.created_at ]
   end
 
-  def perform(project: nil, dry: false, push: Rails.application.config_for(:harness).fetch(:scheduled_job_pushes), max: 2, repairs: 1, by: nil, out: LogLines.new)
-    record = JobRecord.start(started_by:, person: by, dry:) # by: who pressed the button; a label, and nothing acts on it
+  def self.setting(name) = Rails.application.config_for(:harness).fetch(name)
+
+  # What the queue runs. The web role can write to the queue, so nothing in it decides what the job
+  # does: that is this role's own configuration. by is who pressed the button, a label to show.
+  def perform(*, by: nil, **) = work(by: by.is_a?(String) ? by.first(200) : nil)
+
+  # The same job with other settings, for someone with a shell here.
+  def work(project: nil, dry: false, push: self.class.setting(:scheduled_job_pushes), max: self.class.setting(:upgrades_per_job),
+           repairs: self.class.setting(:repairs_per_upgrade), by: nil, out: LogLines.new)
+    record = JobRecord.start(started_by:, person: by, dry:)
     projects = project ? [ Project.find_by!(name: project) ] : Project.order(:name).to_a
     if projects.empty?
       problem = "no projects: nothing to do (bin/rails db:seed creates them)"
