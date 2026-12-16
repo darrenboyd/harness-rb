@@ -18,7 +18,8 @@ class Views::WorkItems::Index < Views::Base
         a(href: budgets_path, class: "underline") { Kernel.format("$%.2f of $%.2f committed this month", @spend[:committed], @spend[:total]) }
         plain " · "
       end
-      plain "last detection "
+      a(href: track_record_path, class: "underline") { "track record" }
+      plain " · last detection "
       timestamp(@last_detected_at)
       start_job
     end

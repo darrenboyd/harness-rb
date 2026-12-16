@@ -1,0 +1,46 @@
+require "rails_helper"
+
+RSpec.describe "The Track record page" do
+  def proposal(number, **with)
+    Proposal.create!({ project: "shop", number:, url: "https://example.com/#{number}", title: "Bump uri", state: "merged", edited: false, tier: 1, size: "patch", by_model: false, opened_at: 3.days.ago, merged_at: 1.day.ago }.merge(with))
+  end
+
+  it "gives a count for a few and a percentage for more" do
+    9.times { proposal(it + 1) }
+    proposal(10, edited: true, size: "major")
+    get track_record_path
+
+    expect(response.body).to include("9 of 10 (90%)", "0 of 10 (0%)", "9 of 9<", "edited, then merged", ">Merged unchanged</th>", ">Caused a problem</th>")
+  end
+
+  it "lets a person record a problem, with their name, and take it back" do
+    merged = proposal(1)
+    post proposal_problem_path(merged), params: { problem: "  Broke <b>uploads</b> " }
+    expect(merged.reload).to have_attributes(problem?: true, problem: "Broke <b>uploads</b>", problem_person: "dana@example.com")
+    follow_redirect!
+    expect(response.body).to include("Broke &lt;b&gt;uploads&lt;/b&gt; (dana@example.com)", "1 of 1")
+
+    delete proposal_problem_path(merged)
+    expect(merged.reload).to have_attributes(problem?: false, problem_found_by: "dismissed")
+  end
+
+  it "takes a problem only with words, and only for what was merged" do
+    merged, open = proposal(1), proposal(2, state: "open", merged_at: nil)
+    post proposal_problem_path(merged), params: { problem: " " }
+    expect(merged.reload.problem?).to be(false)
+    post proposal_problem_path(open), params: { problem: "x" }
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "needs a signed-in person", :signed_out do
+    get track_record_path
+    expect(response).to redirect_to(new_session_path)
+  end
+
+  it "says when nothing has been read, and is linked from the Work page" do
+    get track_record_path
+    expect(response.body).to include("Nothing read yet")
+    get root_path
+    expect(response.body).to include(track_record_path)
+  end
+end

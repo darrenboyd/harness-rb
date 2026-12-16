@@ -10,7 +10,7 @@ RSpec.describe "The Budgets page" do
   it "says there are too few runs to suggest anything, and how the limits are changed" do
     get budgets_path
 
-    expect(response.body).to include("shop", "$0.00 of $10.00", "the limit pays for 5 runs that spend all they may", "Too few runs to say: 0 of the 5 it takes.",
+    expect(response.body).to include(">This month</th>", "shop", "$0.00 of $10.00", "the limit pays for 5 runs that spend all they may", "Too few runs to say: 0 of the 5 it takes.",
                                      "Everything", "$0.00 of $25.00", "bin/rails harness:budget PROJECT=name RUN=0.50 MONTH=5")
   end
 
