@@ -39,6 +39,7 @@ Installed GitHub Apps → Configure**.
 |---|---|---|
 | Contents | Read and write | Clones the repository, pushes branches named `harness/<topic>`, and merges the default branch into one of its own branches to bring it up to date. |
 | Pull requests | Read and write | Opens pull requests, reads its own, edits their descriptions, and closes one of its own when the default branch already has what it proposed. |
+| Checks, Commit statuses | Read-only | Reads how your CI went on each commit it pushed, and records it beside its own result. CI services report in one of these two ways. |
 | Metadata | Read-only | GitHub requires it. The harness uses it to read the repository's default branch. |
 
 It asks for no organization or account permissions.
@@ -82,7 +83,7 @@ Ask for a token for one repository. This prints what the App may do and never pr
     control/github_app.rb acme/shop
 
     app:          acme-harness (acts as acme-harness[bot])
-    app may:      contents=write, metadata=read, pull_requests=write
+    app may:      checks=read, contents=write, metadata=read, pull_requests=write, statuses=read
     token for:    acme/shop
     token may:    contents=write, metadata=read, pull_requests=write
     expires in:   60 minutes
@@ -101,6 +102,13 @@ If something is wrong:
 | "it needs write on contents" (or pull_requests) | The permission is missing. Change it on the App's **Permissions & events** page, then accept the new permissions on the installation: GitHub asks the account owner to approve them before they apply. |
 | `401` soon after it worked | The machine's clock is off by more than a minute or so. The key signs a short-lived request that carries the time. |
 
+## If you made the App before it needed this
+
+The harness asked for less at first. It keeps working without **Checks** and **Commit statuses**, and
+shows CI as "not allowed". To add them: on the App's **Permissions & events** page set both to
+read-only and save, then approve the change on the installation. Afterwards
+`bin/rails harness:ci`, in the job role, reads the results for earlier runs too.
+
 ## Taking it away
 
 - **One repository:** remove it from the installation (**Configure**, as in step 2), and run
@@ -114,5 +122,5 @@ If something is wrong:
 
 **Settings → Developer settings → GitHub Apps → New GitHub App,** under your account or the
 organization's. Any homepage URL will do. Untick the webhook's **Active**, set Contents and Pull
-requests to read and write under **Repository permissions**, and choose **Only on this account**.
+requests to read and write, and Checks and Commit statuses to read-only, under **Repository permissions**, and choose **Only on this account**.
 Then copy the **App ID** from its page, and choose **Generate a private key** to download the key.

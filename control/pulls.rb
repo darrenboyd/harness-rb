@@ -17,6 +17,7 @@ require_relative "../jobs/gems/main_moved"
 #   <!-- harness-closed: on-main -->            the harness closed it, and why
 module HarnessPulls
   BRANCH_PREFIX = "harness/"
+  NOTE = /^Brought up to date with `main` at .*\n\n/
 
   module_function
 
@@ -27,6 +28,7 @@ module HarnessPulls
       state: pull["merged_at"] ? "merged" : pull["state"], # "open", "closed" or "merged"
       branch: pull.dig("head", "ref"), head: pull.dig("head", "sha"),
       harness_head: body[/<!-- harness-head: (\h+) -->/, 1],
+      run: body[/^Run `([ar]\d{8}-\d{6})`/, 1], brought_up_to_date: body.match?(NOTE),
       closed_by_harness: body.include?("<!-- harness-closed:"),
       keys: body.scan(/<!-- harness-key: (\S+) -->/).flatten,
       moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten }
@@ -82,8 +84,6 @@ module HarnessPulls
     app.request(:patch, path, auth: token, body: { state: "closed", body: current["body"].sub(/^<!-- harness-/) { "#{note}#{it}" } })
     [:closed]
   end
-
-  NOTE = /^Brought up to date with `main` at .*\n\n/
 
   # Bring an open pull request's branch up to date by merging main into it, without redoing the
   # work. Only for a pull request that main's changes can't affect, and only while its branch is

@@ -1,3 +1,5 @@
+require Rails.root.join("control/ci")
+
 # One try at one or more pieces of work: a script or an agent, started by the harness, on a
 # fresh clone. The work item says where the work stands; its runs say how it got there.
 #
@@ -24,6 +26,7 @@
 # time limit shorter than the lease, so a run still marked running after its lease has expired
 # can only mean the process running it died, and Run.reconcile clears it away.
 class Run < ApplicationRecord
+  CI_STATES = %w[passed failed inconclusive running none not_allowed].freeze # see control/ci.rb
   KINDS = %w[attempt repair refresh].freeze
   # What an outcome means for the work: where the item goes next.
   NEXT_STATE = {
@@ -38,11 +41,13 @@ class Run < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }
   validates :state, inclusion: { in: %w[running finished] }
+  validates :ci_state, inclusion: { in: CI_STATES }, allow_nil: true
   validates :outcome, presence: true, if: -> { state == "finished" }
 
   scope :finished, -> { where(state: "finished") }
   scope :running, -> { where(state: "running") }
   scope :live, -> { running.where(lease_expires_at: Time.current..) }
+  scope :awaiting_ci, ->(since) { finished.where.not(pushed_commit: nil).where(finished_at: since..).where("ci_state IS NULL OR ci_state IN ('running', 'not_allowed')").order(:id) }
   scope :dead, -> { running.where(lease_expires_at: ...Time.current) }
 
   # Start a run: the row exists, with its name and its lease, and its work shows as running,
@@ -68,6 +73,11 @@ class Run < ApplicationRecord
       end
     end
   end
+
+  # GitHub's CI failed what the worker's checks passed: nothing is pushed unless they passed. One of
+  # the two is wrong about the change, which is what most needs a person to look.
+  def ci_disagrees? = ci_state == "failed"
+  def ci_failures = ci_checks.select { HarnessCI::BAD.include?(it["result"]) }.map { it["name"] }
 
   # Keep the claim for as long as the next step is allowed to take.
   def renew(lease) = update!(lease_expires_at: Time.current + lease)
@@ -144,7 +154,7 @@ class Run < ApplicationRecord
     # The model is the one the agent said it was running, in the first event it emitted: what
     # ran, which is not necessarily what was asked for.
     init = read.("events.jsonl")&.lines&.first&.then { JSON.parse(it) rescue nil } || {}
-    { base_commit: read.("base-commit")&.strip, tier: json.("guards.json")&.dig("tier"),
+    { base_commit: read.("base-commit")&.strip, pushed_commit: read.("pushed-commit")&.strip, tier: json.("guards.json")&.dig("tier"),
       cost_usd: json.("verdict.json")&.dig("cost_usd") || budget_usd,
       model: init["model"], agent_version: init["claude_code_version"] }
   end

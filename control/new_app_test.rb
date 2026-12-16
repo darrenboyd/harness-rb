@@ -36,7 +36,7 @@ class NewAppTest < Minitest::Test
     manifest = JSON.parse(CGI.unescapeHTML(page[/name="manifest" value="([^"]*)"/, 1]))
 
     assert_includes page, 'action="https://github.com/organizations/acme/settings/apps/new?state='
-    assert_equal({ "contents" => "write", "pull_requests" => "write" }, manifest["default_permissions"])
+    assert_equal({ "contents" => "write", "pull_requests" => "write", "checks" => "read", "statuses" => "read" }, manifest["default_permissions"])
     assert_equal ["acme-harness", false, [], "http://localhost:#{@app.port}/created"], manifest.values_at("name", "public", "default_events", "redirect_url")
     refute manifest.key?("hook_attributes")
   end

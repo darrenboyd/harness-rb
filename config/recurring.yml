@@ -13,6 +13,10 @@ production:
   gem_upgrades:
     class: GemUpgradesJob
     schedule: every day at 5am America/Los_Angeles
+  # How CI went on what it pushed. Asks GitHub only while there is an answer to wait for.
+  ci_results:
+    class: CiResultsJob
+    schedule: every 10 minutes
   clear_solid_queue_finished_jobs:
     class: ClearFinishedJobsJob
     schedule: every hour at minute 12

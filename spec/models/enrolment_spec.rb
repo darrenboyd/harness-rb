@@ -12,7 +12,7 @@ RSpec.describe Enrolment do
     end
   end
   let(:answers) do
-    { "/repos/acme/shop/installation" => { "permissions" => { "contents" => "write", "pull_requests" => "write", "metadata" => "read" } },
+    { "/repos/acme/shop/installation" => { "permissions" => { "contents" => "write", "pull_requests" => "write", "checks" => "read", "statuses" => "read", "metadata" => "read" } },
       "/repos/acme/shop/contents/Gemfile.lock" => {},
       "/repos/acme/shop/contents/.harness.yml" => { "content" => Base64.encode64(settings) } }
   end
@@ -27,7 +27,7 @@ RSpec.describe Enrolment do
 
     expect(project.attributes.slice("name", "owner", "repo")).to eq("name" => "shop", "owner" => "acme", "repo" => "shop")
     expect([ project.run_budget_usd, project.monthly_budget_usd ]).to eq([ 0.5, 5 ])
-    expect(enrolment.checks.map(&:detail)).to eq([ "installed on acme/shop, and may write contents, write pull_requests",
+    expect(enrolment.checks.map(&:detail)).to eq([ "installed on acme/shop, and may write contents, write pull_requests, read checks, read statuses",
                                                    "found on trunk", "found on trunk, with checks rspec, audit", "harness-worker:shop is on the worker machine, with Ruby 3.4.7" ])
   end
 

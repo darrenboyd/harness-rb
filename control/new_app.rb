@@ -111,7 +111,7 @@ class NewApp
 
   def form
     to = @org ? "https://github.com/organizations/#{@org}/settings/apps/new" : "https://github.com/settings/apps/new"
-    wants = GithubApp::NEEDS.map { |what, level| "<li>#{h(what.tr("_", " "))}: read and #{h(level)}</li>" }.join
+    wants = GithubApp::NEEDS.map { |what, level| "<li>#{h(what.tr("_", " "))}: #{level == "read" ? "read" : "read and #{h(level)}"}</li>" }.join
     "<h1>Create the harness's GitHub App</h1><p>GitHub will ask you to confirm, and you can change the name there. The App will belong to #{@org ? h(@org) : "your account"} and ask for:</p><ul>#{wants}</ul>" \
       "<form action=\"#{to}?state=#{@state}\" method=\"post\"><input type=\"hidden\" name=\"manifest\" value=\"#{h(manifest.to_json)}\"><button>Continue to GitHub</button></form>"
   end

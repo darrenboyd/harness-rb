@@ -119,6 +119,15 @@ namespace :harness do
     puts "#{user.email_address} can no longer sign in"
   end
 
+  desc "Read how CI went on what the harness pushed, going back as far as DAYS (default: everything)"
+  task ci: :environment do
+    results = CiResults.new
+    puts "#{results.fill_in} older runs matched to the commit they pushed"
+    since = ENV["DAYS"] ? Integer(ENV["DAYS"]).days : 10.years
+    results.call(wait: since).each { puts it }
+    puts Run.where.not(pushed_commit: nil).group(:ci_state).count.map { |state, n| "#{state || "not asked"}: #{n}" }.sort
+  end
+
   desc "Read the harness's pull requests from GitHub and move work items to match"
   task sync: :environment do
     require Rails.root.join("control/github_app")
