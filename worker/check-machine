@@ -12,9 +12,11 @@ set -uo pipefail
 export DOCKER_HOST="$HARNESS_DOCKER_HOST"
 [[ "$HARNESS_DOCKER_HOST" =~ ^ssh://([^@/]+)@([^:/]+)(:([0-9]+))?$ ]] || { echo "HARNESS_DOCKER_HOST must look like ssh://user@host for these checks" >&2; exit 2; }
 user="${BASH_REMATCH[1]}" host="${BASH_REMATCH[2]}" port="${BASH_REMATCH[4]:-22}"
-# The machine by address: its name means nothing inside a container, so a check by name would pass for the wrong reason.
-address="$(getent hosts "$host" | awk '{ print $1; exit }')"; address="${address:-$host}"
-on_machine() { ssh -p "$port" -o BatchMode=yes "$user@$host" "$@" 2>&1; }
+on_machine() { ssh -n -p "$port" -o BatchMode=yes "$user@$host" "$@" 2>&1; }
+# The machine's own address, asked of the machine. Its name means nothing inside a container, and
+# when the harness is on the same machine the name may be localhost, which inside a container is
+# the container: either way a check by name would pass for the wrong reason.
+address="$(on_machine ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 
 failed=0
 ok() { printf '  ok    %s\n' "$1"; }
@@ -47,6 +49,7 @@ direct() { inside "timeout 5 bash -c '</dev/tcp/$1/$2'"; }
 through() { inside "exec 3<>/dev/tcp/harness-proxy/3128 && printf 'CONNECT $1:$2 HTTP/1.1\r\nHost: $1:$2\r\n\r\n' >&3 && timeout 10 head -1 <&3" | grep -q " 200 "; }
 
 echo "from a container on harness-net"
+[ -n "$address" ] || bad "the machine's address is known" "couldn't read it with: ip -4 route get 1.1.1.1"
 refuse "nothing direct to the internet" "a container reached 1.1.1.1:443 without the proxy" direct 1.1.1.1 443
 expect "rubygems.org through the proxy" "the proxy did not allow rubygems.org:443: check worker/proxy/squid.conf and the machine's own way out" through rubygems.org 443
 expect "api.anthropic.com through the proxy" "the proxy did not allow api.anthropic.com:443" through api.anthropic.com 443

@@ -15,7 +15,7 @@ behaviour:
 The worker machine can be the machine the harness itself runs on, or another one. Either way
 the harness's own containers and the workers use different Docker daemons.
 
-These steps were done on Ubuntu 24.04 with sudo. Each says what it is for, so they can be
+These steps were followed on a fresh Ubuntu 24.04 server with sudo. Each says what it is for, so they can be
 adapted to another distribution. Steps 1 to 6 are run on the worker machine by someone with
 sudo; from step 7 on, everything is run from where the harness is.
 
@@ -32,7 +32,10 @@ which no real user has.
 
 **2. Install what rootless Docker needs.**
 
+    sudo apt-get update
     sudo apt-get install -y uidmap slirp4netns systemd-container dbus-user-session
+    echo nf_tables | sudo tee /etc/modules-load.d/harness.conf   # load this now and at every boot:
+    sudo modprobe nf_tables                                      # Docker's networking needs it
 
 **3. Allow the user to create user namespaces.** Ubuntu 24.04 blocks them for unprivileged
 programs unless an AppArmor profile names the program. Skip this on a system that doesn't
@@ -58,22 +61,42 @@ doesn't give:
 
     sudo machinectl shell harness@
     curl -fsSL https://get.docker.com/rootless | sh     # binaries go in ~/bin; the system Docker is untouched
-    systemctl --user enable --now docker
-    docker context use rootless
-    docker info | grep -i rootless                      # must print a line
+    sed -i '1i export PATH="$HOME/bin:$PATH"' ~/.bashrc    # must be the first line: see below
+    exit
 
-If the machine already runs a system Docker daemon, the install script may stop and say what
-to pass to go ahead beside it. That is expected: the two daemons don't share anything.
+The installer starts the daemon and sets it to start at boot. The line in `.bashrc` is what lets
+the harness find `docker`: it connects over SSH, and an SSH command reads only the top of that
+file. Without it everything after this fails, unless the machine happens to have another Docker.
 
-**6. Let the harness in, as that user and no other.** Make a key pair for the harness alone,
-not a person's key, and put its public half in `/home/harness/.ssh/authorized_keys` (mode 600,
-owned by `harness`, in a `.ssh` directory of mode 700).
+This works beside a system Docker daemon: the two don't share anything. If the installer stops
+because of one, it says what to pass to go ahead.
+
+**6. Let the harness in, as that user and no other.** Where the harness runs, make a key pair
+for it alone, not a person's key:
+
+    ssh-keygen -t ed25519 -N "" -C harness -f ~/.ssh/harness
+
+Copy `~/.ssh/harness.pub` to the worker machine, and there:
+
+    sudo install -d -m 700 -o harness -g harness /home/harness/.ssh
+    sudo install -m 600 -o harness -g harness harness.pub /home/harness/.ssh/authorized_keys
 
 ## From where the harness runs
 
-**7. Point the harness at the daemon.**
+You need the `docker` command here too, with its buildx plugin, but no daemon.
 
+**7. Point the harness at the daemon.** Tell SSH which key to use, in `~/.ssh/config`:
+
+    Host worker-machine
+      User harness
+      IdentityFile ~/.ssh/harness
+
+then connect once by hand, to check the machine's key and accept it:
+
+    ssh harness@worker-machine docker info | grep -i rootless    # must print a line
     export HARNESS_DOCKER_HOST=ssh://harness@worker-machine
+
+When the harness and the workers share one machine, `worker-machine` is `localhost`.
 
 In development this goes in `.envrc`. Deployed, the job role gets it along with the private
 key, and with the machine's host key in its known hosts so it can't be sent to another machine.
@@ -141,7 +164,6 @@ and `worker/build-image`.
 to 6, and it deletes everything in the user's home, including every image.
 
     sudo machinectl shell harness@                       # as the user:
-    systemctl --user disable --now docker
     dockerd-rootless-setuptool.sh uninstall
     rootlesskit rm -rf ~/.local/share/docker             # files owned by the mapped ids need this
     exit
@@ -149,14 +171,16 @@ to 6, and it deletes everything in the user's home, including every image.
     sudo loginctl disable-linger harness
     sudo loginctl terminate-user harness                 # ends any session still open
     sudo deluser --remove-home harness
-    sudo rm /etc/apparmor.d/home.harness.bin.rootlesskit # if you created it in step 3
-    sudo systemctl restart apparmor.service
+    sudo apparmor_parser -R /etc/apparmor.d/home.harness.bin.rootlesskit   # if you made it in step 3:
+    sudo rm /etc/apparmor.d/home.harness.bin.rootlesskit                   # unload it, then delete it
+    sudo rm /etc/modules-load.d/harness.conf
 
 Check nothing is left: `id harness` should say there is no such user, and
 `grep harness /etc/subuid /etc/subgid` should print nothing (remove the lines if it does).
 The packages from step 2 are ordinary system packages; leave or remove them as you like.
 
-**On the harness's side.** Remove `HARNESS_DOCKER_HOST`, delete the key pair made in step 6,
+**On the harness's side.** Remove `HARNESS_DOCKER_HOST` and the entry in `~/.ssh/config`, delete
+the key pair made in step 6,
 and remove the machine's line from the job role's known hosts.
 
 ## What this does not do

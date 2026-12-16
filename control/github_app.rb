@@ -23,6 +23,9 @@ require "time"
 
 class GithubApp
   API = "https://api.github.com"
+  # Everything the harness asks of a repo: push a branch, and open, edit and close pull requests.
+  # GitHub adds read access to metadata by itself.
+  NEEDS = { "contents" => "write", "pull_requests" => "write" }.freeze
 
   # A request GitHub answered with an error. The status tells a refusal that means something (a
   # merge that conflicts is a 409) from one that doesn't.
@@ -75,11 +78,15 @@ class GithubApp
   # The branch a repo's pull requests are made against. Read from GitHub, not assumed.
   def default_branch(owner:, repo:, auth:) = request(:get, "/repos/#{owner}/#{repo}", auth: auth).fetch("default_branch")
 
-  def request(method, path, auth:, body: nil)
+  def request(method, path, auth:, body: nil) = self.class.request(method, path, auth:, body:)
+
+  # auth is nil only for the one request made before there is an App to make it as.
+  def self.request(method, path, auth:, body: nil)
     uri = URI("#{API}#{path}")
     klass = { get: Net::HTTP::Get, post: Net::HTTP::Post, patch: Net::HTTP::Patch }.fetch(method)
-    req = klass.new(uri, "Authorization" => "Bearer #{auth}", "Accept" => "application/vnd.github+json",
+    req = klass.new(uri, "Accept" => "application/vnd.github+json",
                          "X-GitHub-Api-Version" => "2022-11-28", "User-Agent" => "harness")
+    req["Authorization"] = "Bearer #{auth}" if auth
     req.body = body.to_json if body
     res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
     # An error from in front of the API (a 502, say) isn't JSON, so the status is what gets reported.

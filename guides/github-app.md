@@ -6,24 +6,34 @@ pull requests carry the App's name, it can touch only the repositories you insta
 uninstalling it ends its access at once.
 
 You need to be able to create an App on the account or organization that owns the repositories,
-and to install it there. About ten minutes.
+and to install it there.
 
 ## 1. Create the App
 
-For a personal account: **Settings → Developer settings → GitHub Apps → New GitHub App**.
-For an organization: the same path under the organization's settings.
+From a clone of this repository, with Ruby installed:
 
-| Field | What to enter |
-|---|---|
-| GitHub App name | Anything unique on GitHub, such as `acme-harness`. Pull requests will be opened by `acme-harness[bot]`. |
-| Homepage URL | Required by GitHub and not used. Any URL of yours. |
-| Callback URL, setup URL | Leave empty. Nobody signs in through the App. |
-| Webhook | Untick **Active**. The harness asks GitHub what it needs to know and receives nothing. |
-| Where can this GitHub App be installed? | **Only on this account.** |
+    control/create-github-app                # the App belongs to your account
+    control/create-github-app --org acme     # or to an organization
 
-### Permissions
+It prints an address on your own machine. Open it in a browser signed in to GitHub and press
+**Continue to GitHub**. GitHub shows the App's name, which you can change (pull requests will be
+opened by `<name>[bot]`), and one button: **Create GitHub App**.
 
-Under **Repository permissions**, set these three and leave everything else at "No access":
+That's all. The permissions are already filled in, the webhook is off, and only the account that
+owns the App can install it. The private key goes straight from GitHub into a file only you can
+read, under `~/.config/harness`, and the command prints the two lines to put in `.envrc`.
+Anyone who has that file can act as the App, so keep it out of every repository.
+
+If the browser is on another machine, the command says how to reach it over SSH. If you can't
+run the command at all, see "By hand" at the end.
+
+## 2. Choose its repositories
+
+The last page links to GitHub's install page. Choose **Only select repositories** and pick the
+ones the harness should work on. You can change the list later under **Settings → Applications →
+Installed GitHub Apps → Configure**.
+
+## What it may do
 
 | Permission | Level | What the harness does with it |
 |---|---|---|
@@ -48,21 +58,7 @@ What it is deliberately not given:
   so GitHub enforces it too.
 - **Secrets, Actions, issues, deployments, packages.** Not used.
 
-## 2. Note the App ID and make a key
-
-After creating the App you are on its settings page.
-
-1. Copy the **App ID** (a number near the top).
-2. Under **Private keys**, choose **Generate a private key**. A `.pem` file downloads. Keep it
-   outside any repository. Anyone who has this file can act as the App.
-
-## 3. Install it on your repositories
-
-On the App's settings page: **Install App → Install**, choose **Only select repositories**,
-and pick the repositories the harness should work on. You can add or remove repositories later
-under **Settings → Applications → Installed GitHub Apps → Configure**.
-
-## 4. Give the harness the ID and the key
+## 3. Give the harness the ID and the key
 
 Only trusted harness code reads these. They are never passed into a worker container.
 
@@ -79,7 +75,7 @@ Deployed, the key is passed as one line, since a secret given to a container mus
 Give both to the role that does the work (the job role), and not to the role that serves the
 pages, which needs no credentials.
 
-## 5. Check it
+## 4. Check it
 
 Ask for a token for one repository. This prints what the App may do and never prints the token:
 
@@ -100,16 +96,23 @@ If something is wrong:
 
 | What you see | What it means |
 |---|---|
-| `404 Not Found` on `/repos/acme/shop/installation`, or "not installed on acme/shop" | The App isn't installed on that repository, or the name is wrong. Go back to step 3. |
+| `404 Not Found` on `/repos/acme/shop/installation`, or "not installed on acme/shop" | The App isn't installed on that repository, or the name is wrong. Go back to step 2. |
 | `401` with "A JSON web token could not be decoded" or "'Issuer' claim ('iss') must be an Integer" | The App ID or the key is wrong, or the key belongs to another App. |
 | "it needs write on contents" (or pull_requests) | The permission is missing. Change it on the App's **Permissions & events** page, then accept the new permissions on the installation: GitHub asks the account owner to approve them before they apply. |
 | `401` soon after it worked | The machine's clock is off by more than a minute or so. The key signs a short-lived request that carries the time. |
 
 ## Taking it away
 
-- **One repository:** remove it from the installation (**Configure**, as in step 3), and run
+- **One repository:** remove it from the installation (**Configure**, as in step 2), and run
   `bin/rails harness:unenrol PROJECT=shop`.
 - **Everything, now:** uninstall the App, or delete its private key on the App's settings page.
   Either stops every token from being issued. Tokens already issued stop working when the App
   is uninstalled, and otherwise within the hour.
 - Pull requests and branches the App made stay until you close and delete them.
+
+## By hand
+
+**Settings → Developer settings → GitHub Apps → New GitHub App,** under your account or the
+organization's. Any homepage URL will do. Untick the webhook's **Active**, set Contents and Pull
+requests to read and write under **Repository permissions**, and choose **Only on this account**.
+Then copy the **App ID** from its page, and choose **Generate a private key** to download the key.
