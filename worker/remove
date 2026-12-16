@@ -5,8 +5,10 @@
 #   worker/remove          # show what would be removed, and remove nothing
 #   worker/remove --yes    # remove it
 #
-# Only things the harness named are touched: containers and images called harness-*, and the
-# network harness-net. Stop the harness first (bin/rails harness:stop): a run in progress loses
+# Only things these scripts named are touched: the proxy, the containers of runs and detections,
+# the network harness-net, and the images harness-worker and harness-proxy. The harness's own app
+# also runs in containers called harness-something, on another Docker daemon: they don't match, and
+# a daemon that runs as root is refused, since workers never use one. Stop the harness first (bin/rails harness:stop): a run in progress loses
 # its containers and fails. Removing the user and the daemon themselves needs sudo on the
 # machine: see "Removing it" in guides/worker-machine.md.
 set -euo pipefail
@@ -18,7 +20,10 @@ case "${1:-}" in
   *) echo "usage: worker/remove [--yes]" >&2; exit 2 ;;
 esac
 
-mapfile -t containers < <(docker ps -a --format '{{.Names}}' | grep '^harness-' | sort || true)
+security="$(docker info --format '{{.SecurityOptions}}')" || { echo "no answer from $HARNESS_DOCKER_HOST" >&2; exit 1; }
+[[ "$security" == *rootless* ]] || { echo "$HARNESS_DOCKER_HOST runs as root, so it isn't the workers' daemon. Nothing was removed." >&2; exit 1; }
+
+mapfile -t containers < <(docker ps -a --format '{{.Names}}' | grep -E '^harness-(proxy|(detect-|pg-)?[ar]?[0-9]{8}-[0-9]{6})$' | sort || true)
 mapfile -t networks < <(docker network ls --format '{{.Name}}' | grep -x 'harness-net' || true)
 mapfile -t images < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^harness-(worker|proxy):' | sort || true)
 mapfile -t runs < <(printf '%s\n' "${containers[@]}" | grep -E '^harness-(pg-)?[ar][0-9]{8}-[0-9]{6}$' || true)
