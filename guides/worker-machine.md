@@ -155,7 +155,7 @@ There are two levels, in the order they were put on.
     worker/remove          # shows what would go, and removes nothing
     worker/remove --yes    # removes it
 
-It removes the containers and images named `harness-*` and the network `harness-net`, and
+It removes the proxy, any containers of runs, the worker images and the network `harness-net`, and
 then lists anything else still on that daemon (base images it pulled, leftover volumes) with
 the command that clears them. Everything it removes can be put back with `worker/network-up`
 and `worker/build-image`.
