@@ -11,7 +11,7 @@ each is given:
 | `DATABASE_URL`, `SECRET_KEY_BASE` | yes | yes |
 | `HARNESS_GITHUB_APP_ID`, `HARNESS_GITHUB_APP_KEY_BASE64` | **no** | yes |
 | `HARNESS_WORKER_API_KEY` | **no** | yes |
-| `HARNESS_DOCKER_HOST`, `HARNESS_WORKER_SSH_KEY_BASE64` | **no** | yes |
+| `HARNESS_DOCKER_HOST`, `HARNESS_WORKER_KNOWN_HOSTS`, `HARNESS_WORKER_SSH_KEY_BASE64` | **no** | yes |
 
 The role that can be reached can't push, spend or start a container. Keep it that way: giving
 the web role a credential "to make it simpler" undoes the main thing this split is for.
@@ -25,19 +25,35 @@ the web role a credential "to make it simpler" undoes the main thing this split 
 1. **Database.** Postgres, with a role that can create databases, or with both databases made
    beforehand: the one `DATABASE_URL` names, and `harness_production_queue` on the same server.
    The web role creates and migrates the tables when it starts.
-2. **The worker machine's host key.** The job role connects to the worker machine over SSH and
-   refuses a machine it doesn't know:
+2. **Copy the examples** to `config/deploy.yml` and `.kamal/secrets`, and fill them in. Git ignores
+   both, so your addresses stay out of it.
+3. **The worker machine's host key.** The job role connects to the worker machine over SSH and
+   refuses a machine it doesn't know. Set `HARNESS_WORKER_KNOWN_HOSTS` in `config/deploy.yml` to
+   the line this prints:
 
-       ssh-keyscan -t ed25519 worker-machine > config/worker_known_hosts
+       ssh-keyscan -t ed25519 worker-machine
 
    Use the same name or address as in `HARNESS_DOCKER_HOST`, and compare the key with the one on
-   the machine (`/etc/ssh/ssh_host_ed25519_key.pub`). This file is built into the image.
-3. **Copy the examples** to `config/deploy.yml` and `.kamal/secrets`, and fill them in.
+   the machine (`/etc/ssh/ssh_host_ed25519_key.pub`).
 4. **Deploy:** `bin/kamal setup` the first time, `bin/kamal deploy` after that.
 5. **Make an account.** No page opens without one:
    `bin/kamal app exec "bin/rails harness:user EMAIL=you@example.com"`.
 6. **Enrol a project,** in the job role, which holds the credentials that checks need:
    `bin/kamal app exec --roles job "bin/rails harness:enrol REPO=acme/shop"`.
+
+## Keeping your settings in a repository of their own
+
+Kamal can read all of it from somewhere else, so your deployment can have its own private
+history. In that copy of `deploy.yml`, say where the rest is, relative to where you run Kamal:
+
+    secrets_path: ../my-deployment/secrets
+    hooks_path: ../my-deployment/hooks
+
+and name the file each time, from this directory:
+
+    bin/kamal deploy -c ../my-deployment/deploy.yml
+
+Kamal builds the image from the last commit here, not from the files as they are.
 
 ## Before anyone else can reach it
 
