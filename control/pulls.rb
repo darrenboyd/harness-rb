@@ -31,7 +31,22 @@ module HarnessPulls
       run: body[/^Run `([ar]\d{8}-\d{6})`/, 1], brought_up_to_date: body.match?(NOTE),
       closed_by_harness: body.include?("<!-- harness-closed:"),
       keys: body.scan(/<!-- harness-key: (\S+) -->/).flatten,
-      moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten }
+      moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten, **about(pull, body) }
+  end
+
+  # What the track record needs (control/track_record.rb): when things happened, and what kind of
+  # change it was, from the line the harness wrote under the title.
+  def about(pull, body)
+    tier, reasons = body.match(/^\*\*Tier (\d)\*\*: (.*)$/)&.captures
+    { opened_at: pull["created_at"], merged_at: pull["merged_at"], closed_at: pull["closed_at"], merge_commit: pull["merge_commit_sha"], base: pull.dig("base", "sha"),
+      moved_to: body.scan(/<!-- harness-move: (\S+) (\S+) -->/).to_h, tier: tier&.to_i,
+      size: %w[major minor patch].find { |size| reasons.to_s.match?(/\b#{size}\b/) }, # the largest, when it moves several
+      by_model: (body.match?(/^Run `\S+` · agent, /) if body.match?(/^Run `/)) }
+  end
+
+  # Every pull request the harness opened, as the list gives them: one request.
+  def list(get)
+    get.("pulls?state=all&per_page=100").select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }.map { |p| parse(p) }
   end
 
   # Every harness pull request. For each open one: how many commits main has that it lacks, and
@@ -42,10 +57,7 @@ module HarnessPulls
     token = app.token_for(owner:, repo:, permissions: { pull_requests: "read", contents: "read" }).value
     get = ->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) }
     base = nil # the repo's default branch, asked for once and only if a pull request is open
-    get.("pulls?state=all&per_page=100")
-       .select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }
-       .map { |p| parse(p) }
-       .each do |pull|
+    list(get).each do |pull|
       next unless pull[:state] == "open"
       base ||= app.default_branch(owner:, repo:, auth: token)
       ahead = get.("compare/#{URI.encode_www_form_component(base)}...#{URI.encode_www_form_component(pull[:branch])}")

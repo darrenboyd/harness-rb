@@ -7,6 +7,10 @@ Rails.application.routes.draw do
   resources :runs, only: :show
   resources :jobs, only: %i[create show]
   resources :budgets, only: :index
+  resource :track_record, only: :show
+  resources :proposals, only: [] do
+    resource :problem, only: %i[create destroy]
+  end
   resources :work_items, only: [] do
     post :retry, on: :member
   end

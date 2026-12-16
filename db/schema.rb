@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -37,6 +37,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_projects_on_name", unique: true
+  end
+
+  create_table "proposals", force: :cascade do |t|
+    t.string "project", null: false
+    t.integer "number", null: false
+    t.string "url", null: false
+    t.string "title", null: false
+    t.string "state", null: false
+    t.boolean "overtaken"
+    t.integer "tier"
+    t.string "size"
+    t.boolean "by_model"
+    t.datetime "opened_at"
+    t.datetime "merged_at"
+    t.datetime "closed_at"
+    t.boolean "edited"
+    t.datetime "settled_at"
+    t.string "problem_found_by"
+    t.string "problem"
+    t.string "problem_person"
+    t.datetime "problem_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["project", "number"], name: "index_proposals_on_project_and_number", unique: true
   end
 
   create_table "run_events", force: :cascade do |t|

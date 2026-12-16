@@ -14,7 +14,7 @@ class Views::Budgets::Index < Views::Base
     table(class: "mb-6 w-full border-collapse overflow-hidden rounded-lg border border-line bg-surface text-sm") do
       thead do
         tr(class: "border-b border-line text-left text-muted") do
-          [ "", "This month", "Limit for one run", "Runs that could spend", "Typical", "Dearest", "What the runs suggest" ].each { th(class: "#{CELL} font-medium") { it } }
+          [ "", "This month", "Limit for one run", "Runs that could spend", "Typical", "Dearest", "What the runs suggest" ].each { |heading| th(class: "#{CELL} font-medium") { heading } }
         end
       end
       tbody do

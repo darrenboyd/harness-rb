@@ -128,6 +128,12 @@ namespace :harness do
     puts Run.where.not(pushed_commit: nil).group(:ci_state).count.map { |state, n| "#{state || "not asked"}: #{n}" }.sort
   end
 
+  desc "Read what became of the harness's pull requests, for the Track record page"
+  task track: :environment do
+    TrackRecord.new.call.each { puts it }
+    puts "#{Proposal.count} pull requests: #{Proposal.group(:state).count.map { |state, n| "#{n} #{state}" }.join(", ")}"
+  end
+
   desc "Read the harness's pull requests from GitHub and move work items to match"
   task sync: :environment do
     require Rails.root.join("control/github_app")

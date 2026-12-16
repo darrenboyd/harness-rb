@@ -17,6 +17,10 @@ production:
   ci_results:
     class: CiResultsJob
     schedule: every 10 minutes
+  # What became of its pull requests, for the Track record page.
+  track_record:
+    class: TrackRecordJob
+    schedule: every hour at minute 42
   clear_solid_queue_finished_jobs:
     class: ClearFinishedJobsJob
     schedule: every hour at minute 12
