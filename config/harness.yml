@@ -5,6 +5,10 @@ shared:
   # Whether the scheduled job may open and refresh pull requests. Off except where it is deployed:
   # a job worked on a development machine attempts and records, and pushes nothing.
   scheduled_job_pushes: false
+  # How much one job may do for each project: upgrades attempted or redone, and how many times the
+  # model may try to repair each.
+  upgrades_per_job: 2
+  repairs_per_upgrade: 1
 
 production:
   scheduled_job_pushes: true

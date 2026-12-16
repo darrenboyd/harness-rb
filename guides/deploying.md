@@ -58,13 +58,15 @@ Kamal builds the image from the last commit here, not from the files as they are
 ## Before anyone else can reach it
 
 - Put HTTPS in front. Without it, passwords and session cookies cross the network in the clear.
-- The web process can write to the whole database. If it were taken over it could queue the job
-  with other settings, raise a budget or release the kill switch, though it still couldn't read
-  a credential or reach a worker. If that matters where you run it, keep it on a private network.
+- The web process can write to the whole database. If it were taken over it could start the gem
+  job, raise a project's budget or change the records. The job role works only the jobs it knows
+  (`config/initializers/queued_jobs.rb`) and takes its settings from its own configuration, so
+  the queue can't be used to run other code or to make a job do more. If what is left matters
+  where you run it, keep it on a private network.
 
 ## When things run
 
 The gem job runs once a day, at the time in `config/recurring.yml`, and whenever someone presses
 "Run the gem job". Only a production deployment opens pull requests by itself
-(`scheduled_job_pushes` in `config/harness.yml`). A deploy restarts the job role: a run in
+(`scheduled_job_pushes` in `config/harness.yml`, which also sets how much one job may do). A deploy restarts the job role: a run in
 progress is lost, and the next job clears it away and puts its work back.

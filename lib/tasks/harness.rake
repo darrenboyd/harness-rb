@@ -5,8 +5,9 @@ namespace :harness do
 
   desc "Run the gem-upgrade job for each project. DRY=1 decides only; PUSH=1 opens pull requests; MAX and REPAIRS bound the work per project"
   task gems: :environment do
-    GemUpgradesJob.new.perform(project: ENV["PROJECT"], dry: ENV["DRY"].present?, push: ENV["PUSH"].present?,
-                               max: Integer(ENV.fetch("MAX", 2)), repairs: Integer(ENV.fetch("REPAIRS", 1)), out: $stdout)
+    GemUpgradesJob.new.work(project: ENV["PROJECT"], dry: ENV["DRY"].present?, push: ENV["PUSH"].present?,
+                            max: Integer(ENV.fetch("MAX") { GemUpgradesJob.setting(:upgrades_per_job) }),
+                            repairs: Integer(ENV.fetch("REPAIRS") { GemUpgradesJob.setting(:repairs_per_upgrade) }), out: $stdout)
     counts.()
   end
 
