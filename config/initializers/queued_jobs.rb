@@ -2,7 +2,7 @@
 # the credentials, works what it finds there. Left alone it would run any job class a row names,
 # and Solid Queue brings one that evaluates a string of Ruby. Anything else fails before it runs.
 module QueuedJobs
-  ALLOWED = %w[GemUpgradesJob ClearFinishedJobsJob CiResultsJob TrackRecordJob].freeze
+  ALLOWED = %w[GemUpgradesJob ClearFinishedJobsJob CiResultsJob TrackRecordJob PullChangesJob].freeze
 
   Refused = Class.new(StandardError)
 

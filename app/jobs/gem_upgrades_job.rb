@@ -1,5 +1,6 @@
 # The gem-upgrade job for every project, one after another. This is what the schedule runs
-# (config/recurring.yml), and what `bin/rails harness:gems` runs by hand.
+# (config/recurring.yml), and what `bin/rails harness:gems` runs by hand. PullChangesJob queues it
+# for one project, when a person has merged or closed a pull request there.
 #
 # It is safe to run at any time and any number of times: each project's work is claimed with a
 # lease, so a second copy finds the project taken and does nothing, and a copy that is killed
@@ -19,13 +20,17 @@ class GemUpgradesJob < ApplicationJob
   def self.setting(name) = Rails.application.config_for(:harness).fetch(name)
 
   # What the queue runs. The web role can write to the queue, so nothing in it decides what the job
-  # does: that is this role's own configuration. by is who pressed the button, a label to show.
-  def perform(*, by: nil, **) = work(by: by.is_a?(String) ? by.first(200) : nil)
+  # does: that is this role's own configuration. It may narrow the job to one project, and by (who
+  # pressed the button) and because (what happened on GitHub) are labels to show.
+  def perform(*, by: nil, project: nil, because: nil, **)
+    by, project, because = [ by, project, because ].map { it.is_a?(String) ? it.first(200) : nil }
+    work(by:, project:, because:)
+  end
 
   # The same job with other settings, for someone with a shell here.
   def work(project: nil, dry: false, push: self.class.setting(:scheduled_job_pushes), max: self.class.setting(:upgrades_per_job),
-           repairs: self.class.setting(:repairs_per_upgrade), by: nil, out: LogLines.new)
-    record = JobRecord.start(started_by:, person: by, dry:)
+           repairs: self.class.setting(:repairs_per_upgrade), by: nil, because: nil, out: LogLines.new)
+    record = JobRecord.start(started_by: because ? "github" : started_by, person: by, dry:)
     projects = project ? [ Project.find_by!(name: project) ] : Project.order(:name).to_a
     if projects.empty?
       problem = "no projects: nothing to do (bin/rails db:seed creates them)"
@@ -34,6 +39,7 @@ class GemUpgradesJob < ApplicationJob
     projects.each do |settings|
       out.puts "", "#### #{settings.name}"
       turn = record.turn(settings.name, out:)
+      turn.puts "started because #{because}" if because
       job = GemJob.new(project: settings, dry:, push:, max:, repairs:, out: turn)
       turn.decided(job.call, worked: dry ? nil : job.worked)
     rescue StandardError => e # one project's trouble doesn't stop the next project's work

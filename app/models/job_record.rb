@@ -8,7 +8,7 @@
 # It is written as the job goes, so a job in progress can be read, and a job whose process was
 # stopped leaves a record that never finishes.
 class JobRecord < ApplicationRecord
-  STARTED_BY = { "schedule" => "the schedule", "page" => "the Work page", "command" => "a command" }.freeze
+  STARTED_BY = { "schedule" => "the schedule", "page" => "the Work page", "command" => "a command", "github" => "a change on GitHub" }.freeze
   # Longer than any one step may take with nothing said: an unfinished record this quiet is not running.
   QUIET_LIMIT = GemJob::LIMITS.values.max + GemJob::LEASE_MARGIN
   MAX_LINES = 500 # of one project's turn
@@ -20,6 +20,12 @@ class JobRecord < ApplicationRecord
 
   def self.start(started_by:, person: nil, dry: false, now: Time.current)
     create!(started_by:, started_by_person: person, dry:, started_at: now, harness_commit: Versions.commit)
+  end
+
+  # When the last job that could do something began its turn at a project, if one ever has.
+  def self.last_turn(project)
+    record = where(dry: false).where("projects @> ?", [ { name: project } ].to_json).recent.first or return
+    Time.zone.parse(record.projects.find { it["name"] == project }.fetch("started_at"))
   end
 
   # "the Work page (dana@example.com)"

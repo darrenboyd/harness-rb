@@ -128,6 +128,13 @@ RSpec.describe WorkItem do
       ])
     end
 
+    it "keeps how far behind a pull request was when that wasn't asked" do
+      described_class.sync_pulls("shop", [ pull(30, "open", "shop:gem:puma:1.0.1", behind: 2) ])
+      described_class.sync_pulls("shop", [ pull(30, "open", "shop:gem:puma:1.0.1").except(:behind) ])
+
+      expect(described_class.sole.pull_behind).to eq(2)
+    end
+
     it "leaves parked work parked while its pull request is open, and finishes it when merged" do
       item = described_class.create!(key: "shop:gem:puma:1.0.1", project: "shop", job_type: "gem_upgrade", title: "puma", state: "needs_human")
       described_class.sync_pulls("shop", [ pull(30, "open", item.key, behind: 1) ])
