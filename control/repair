@@ -14,11 +14,12 @@ attempt="${1%/}"
 task="$(ruby jobs/gems/repair_task.rb "$attempt")" # refuses unless the attempt broke
 planted=""; [ -f "$attempt/planted" ] && planted="$(cat "$attempt/planted")"
 
+last="$(mktemp)"; trap 'rm -f "$last"' EXIT # two projects may be repaired at once
 HARNESS_PLANT="$planted" RUN_SETUP=1 RUN_PLAN="$attempt/plan.json" RUN_TIMEOUT="${RUN_TIMEOUT:-1200}" \
   worker/run "$task" --model claude-sonnet-5-5 --max-budget-usd "${RUN_BUDGET:-2.00}" \
     --allowedTools "Read" "Edit" "Bash(bundle *)" "Bash(bin/rails *)" "Bash(bin/rubocop *)" "Bash(bin/rubocop)" \
-                   "Bash(bin/brakeman *)" "Bash(bin/bundler-audit *)" "Bash(git *)" "Bash(rm *)" | tee /dev/stderr | tail -1 > /tmp/harness-last-run
-run="${HARNESS_DATA:-.}/runs/$(awk '{print $1}' /tmp/harness-last-run)"
+                   "Bash(bin/brakeman *)" "Bash(bin/bundler-audit *)" "Bash(git *)" "Bash(rm *)" | tee /dev/stderr | tail -1 > "$last"
+run="${HARNESS_DATA:-.}/runs/$(awk '{print $1}' "$last")"
 echo "$attempt" > "$run/repairs"
 
 for check in "$run"/gates-after/*.result; do printf '  after   %s %s\n' "$(basename "$check" .result)" "$(cat "$check")"; done

@@ -49,7 +49,8 @@ class WorkItem < ApplicationRecord
   # GitHub is the truth about a proposal's fate: merged or closed always wins. An open pull
   # request means in review, except for work that is running or parked for a person: the pull
   # request being open doesn't make a failed refresh fine. Work a pull request answers that the
-  # table has never seen (proposed before the table existed) is added.
+  # table has never seen (proposed before the table existed) is added. How far behind main an
+  # open one is takes more asking (HarnessPulls.fetch): without it, what was known stays.
   def self.sync_pulls(project, pulls)
     by_key = {}
     pulls.sort_by { [ PULL_RANK.index(it[:state]), -it[:number] ] }.each { |pull| pull[:keys].each { by_key[it] ||= pull } }
@@ -63,7 +64,7 @@ class WorkItem < ApplicationRecord
         end
         item.state = PULL_STATES.fetch(pull[:state]) unless pull[:state] == "open" && %w[running needs_human].include?(item.state)
         item.update!(pull_number: pull[:number], pull_url: pull[:url],
-                     pull_behind: pull[:state] == "open" ? pull[:behind] : nil)
+                     pull_behind: pull[:state] == "open" ? pull.fetch(:behind) { item.pull_behind } : nil)
       end
       sync_moved_along(project, pulls, by_key.keys)
     end
@@ -78,7 +79,7 @@ class WorkItem < ApplicationRecord
       name, target = item.key.split(":").last(2)
       does = ->(pull) { pull[:moved_to].to_h[name]&.then { Gem::Version.new(it) >= Gem::Version.new(target) } }
       if (pull = pulls.find { it[:state] == "open" && does.(it) })
-        item.update!(state: "in_review", reason: "##{pull[:number]} moves it too", pull_number: pull[:number], pull_url: pull[:url], pull_behind: pull[:behind])
+        item.update!(state: "in_review", reason: "##{pull[:number]} moves it too", pull_number: pull[:number], pull_url: pull[:url], pull_behind: pull.fetch(:behind) { item.pull_behind })
       elsif item.state == "in_review" && (pull = pulls.find { it[:number] == item.pull_number })
         next item.update!(state: "merged", pull_behind: nil) if pull[:state] == "merged" && does.(pull)
         item.update!(state: "queued", reason: "##{pull[:number]} was to move it too, and #{pull[:state] == "open" ? "no longer does" : "was closed without merging"}", pull_number: nil, pull_url: nil, pull_behind: nil)

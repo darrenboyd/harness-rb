@@ -26,11 +26,18 @@ RSpec.describe GemUpgradesJob do
     expect(jobs.map { it[:push] }).to eq([ false, false ])
   end
 
-  it "takes nothing from the queue but who asked" do
-    described_class.new.perform("shop", project: "shop", push: true, dry: true, max: 50, repairs: 9, out: nil, by: "dana@example.com")
+  it "takes nothing from the queue that lets it do more" do
+    described_class.new.perform("shop", project: { "a" => 1 }, push: true, dry: true, max: 50, repairs: 9, out: nil, by: "dana@example.com")
 
     expect(jobs.map { it.slice(:push, :dry, :max, :repairs) }).to eq([ { push: false, dry: false, max: 2, repairs: 1 } ] * 2)
     expect(JobRecord.sole).to have_attributes(started_by_person: "dana@example.com", dry: false)
+  end
+
+  it "works only the project GitHub has news of, and says why it started" do
+    described_class.new.perform(project: "shop", because: "#31 was merged")
+
+    expect(jobs.map { it[:project].name }).to eq(%w[shop])
+    expect(JobRecord.sole).to have_attributes(started: "a change on GitHub", projects: [ a_hash_including("lines" => [ "started because #31 was merged" ]) ])
   end
 
   it "shows who asked only when that is text, and not too much of it" do

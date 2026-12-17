@@ -42,7 +42,8 @@ merges anything.
    with what moved, the tier, the checks before and after, and what they don't cover.
 
 After that it keeps its open pull requests true: it brings a branch up to date when main moves,
-redoes the work when what moved could matter, and closes a pull request main has overtaken.
+redoes the work when what moved could matter, and closes a pull request main has overtaken. It
+does this every day, and a few minutes after you merge or close one.
 
 ## What you are trusting
 

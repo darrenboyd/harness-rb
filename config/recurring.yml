@@ -13,6 +13,11 @@ production:
   gem_upgrades:
     class: GemUpgradesJob
     schedule: every day at 5am America/Los_Angeles
+  # What a person merged or closed since. Starts the gem job for that project, so the rest of its
+  # pull requests catch up.
+  pull_changes:
+    class: PullChangesJob
+    schedule: every 2 minutes
   # How CI went on what it pushed. Asks GitHub only while there is an answer to wait for.
   ci_results:
     class: CiResultsJob

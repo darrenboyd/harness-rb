@@ -67,6 +67,8 @@ Kamal builds the image from the last commit here, not from the files as they are
 ## When things run
 
 The gem job runs once a day, at the time in `config/recurring.yml`, and whenever someone presses
-"Run the gem job". Only a production deployment opens pull requests by itself
+"Run the gem job". It also runs for one project a few minutes after a person merges or closes one of
+the harness's pull requests there, so that the others catch up. The harness finds that out by
+asking GitHub every two minutes, so GitHub never needs to reach it. Only a production deployment opens pull requests by itself
 (`scheduled_job_pushes` in `config/harness.yml`, which also sets how much one job may do). A deploy restarts the job role: a run in
 progress is lost, and the next job clears it away and puts its work back.
