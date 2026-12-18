@@ -23,9 +23,12 @@ class JobRecord < ApplicationRecord
   end
 
   # When the last job that could do something began its turn at a project, if one ever has.
-  def self.last_turn(project)
+  def self.last_turn(project) = latest_turn(project)&.then { |_, turn| Time.zone.parse(turn.fetch("started_at")) }
+
+  # That job and the project's turn in it: [ record, turn ].
+  def self.latest_turn(project)
     record = where(dry: false).where("projects @> ?", [ { name: project } ].to_json).recent.first or return
-    Time.zone.parse(record.projects.find { it["name"] == project }.fetch("started_at"))
+    [ record, record.projects.find { it["name"] == project } ]
   end
 
   # "the home page (dana@example.com)"
