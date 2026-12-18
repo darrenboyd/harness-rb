@@ -58,8 +58,9 @@ To have it run every day by itself, [deploy it](deploying.md).
 
 | To | Do |
 |---|---|
-| See what was decided, and why | The Work page. Every job and run keeps its record. |
-| Try parked work again | "Try again" on the Work page. Work that failed waits for a person. |
+| See what needs you, and what each part last did | The home page. |
+| See what was decided, and why | The Work page, and the jobs listed on the home page. Every job and run keeps its record. |
+| Try parked work again | "Try again" on the home page or the Work page. Work that failed waits for a person. |
 | Stop everything | `bin/rails harness:stop`, and `harness:resume` |
 | See and change limits | The Budgets page; `bin/rails harness:budget PROJECT=shop RUN=0.50 MONTH=5` |
 | Check every project again | `bin/rails harness:projects` |

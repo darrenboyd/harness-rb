@@ -58,7 +58,7 @@ class GemUpgradesJob < ApplicationJob
 
   private
 
-  # What started this copy of the job. The queue's own tables tell the schedule from the Work page. Run without a queue, it was a command.
+  # What started this copy of the job. The queue's own tables tell the schedule from the home page. Run without a queue, it was a command.
   def started_by
     return "command" unless self.class.queue_adapter_name == "solid_queue"
 

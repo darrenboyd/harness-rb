@@ -1,4 +1,4 @@
-# Starting the gem-upgrade job from the Work page, and reading the record of one that ran.
+# Starting the gem-upgrade job from the home page, and reading the record of one that ran.
 #
 # All this does is add the job to the queue. The process that serves pages holds no credential
 # and can reach no worker; the job role picks the job up and does the work, as it does for the

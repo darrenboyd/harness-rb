@@ -7,7 +7,7 @@ RSpec.describe "The work page" do
     WorkItem.create!(key: "shop:gem:net-scp:4.2.2", project: "shop", job_type: "gem_upgrade", state: "in_review", tier: 0,
                      title: "net-scp 4.2.1 → 4.2.2", last_seen_at: 1.hour.ago)
 
-    get root_path
+    get work_path
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("puma 8.1.2 → 8.1.3", "patch, runtime", "in review", "net-scp 4.2.1 → 4.2.2")
@@ -15,7 +15,7 @@ RSpec.describe "The work page" do
   end
 
   it "says so when nothing has been detected" do
-    get root_path
+    get work_path
 
     expect(response.body).to include("Nothing detected yet")
   end
@@ -29,11 +29,11 @@ RSpec.describe "The work page" do
     before { Project.create!(name: "shop", owner: "acme", repo: "shop") }
 
     it "offers the button only on work a run parked, and un-parks it without starting anything" do
-      get root_path
+      get work_path
       expect(response.body).not_to include("Try again")
 
       Run.start("attempt", [ item ], lease: 10.minutes).finish("refused")
-      get root_path
+      get work_path
       expect(response.body).to include("Try again")
 
       expect { post retry_work_item_path(item) }.not_to have_enqueued_job

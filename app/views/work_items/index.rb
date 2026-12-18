@@ -4,32 +4,20 @@
 class Views::WorkItems::Index < Views::Base
   include Phlex::Rails::Helpers::ButtonTo
 
-  def initialize(work_items:, last_detected_at:, stopped: nil, spend: nil, job: nil, jobs: [], notice: nil, alert: nil)
-    @job, @jobs, @notice, @alert = job, jobs, notice, alert
-    @spend = spend
-    @stopped = stopped
+  def initialize(work_items:, last_detected_at:, notice: nil, alert: nil)
+    @notice, @alert = notice, alert
     @work_items = work_items
     @last_detected_at = last_detected_at
   end
 
   def view_template
     page_header("Work") do
-      if @spend
-        a(href: budgets_path, class: "underline") { Kernel.format("$%.2f of $%.2f committed this month", @spend[:committed], @spend[:total]) }
-        plain " · "
-      end
-      a(href: track_record_path, class: "underline") { "track record" }
-      plain " · last detection "
+      plain "last detection "
       timestamp(@last_detected_at)
-      start_job
     end
 
     p(class: "mb-6 rounded-lg bg-notice px-3 py-2 text-sm text-notice-ink") { @notice } if @notice
     p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
-
-    if @stopped
-      p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "Stopped: #{@stopped}. No run will start and nothing will be pushed until bin/rails harness:resume." }
-    end
 
     if @work_items.empty?
       p(class: "mb-8 text-muted") { "Nothing detected yet. Run DRY=1 bin/rails harness:gems." }
@@ -39,23 +27,9 @@ class Views::WorkItems::Index < Views::Base
         state_section(state, items) if items.any?
       end
     end
-    render Components::JobList.new(@jobs) if @jobs.any?
   end
 
   private
-
-  # The button that starts the gem job, or what the job that's already there is doing.
-  def start_job
-    if @job
-      state, since = @job
-      span(class: "rounded-md bg-active px-2 py-1 font-medium text-active-ink") do
-        plain "gem job #{state} "
-        timestamp(since)
-      end
-    elsif !@stopped
-      button_to "Run the gem job", jobs_path, class: "cursor-pointer rounded-md bg-ink px-3 py-1 font-medium text-surface"
-    end
-  end
 
   def state_section(state, items)
     section(class: "mb-8") do

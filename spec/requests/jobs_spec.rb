@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Starting the gem job from the Work page" do
+RSpec.describe "Starting the gem job from the home page" do
   include ActiveJob::TestHelper
 
   after { KillSwitch.release }
@@ -60,12 +60,12 @@ RSpec.describe "Starting the gem job from the Work page" do
       end
     end
 
-    it "is listed on the Work page with a line for each project" do
+    it "is listed on the home page with a line for each project" do
       record
 
       get root_path
 
-      expect(response.body).to include("Recent jobs", "started by the Work page", "failed: RuntimeError: detection failed", "1 attempt, 1 wait", job_path(record))
+      expect(response.body).to include("Recent jobs", "started by the home page", "failed: RuntimeError: detection failed", "1 attempt, 1 wait", job_path(record))
     end
 
     it "has a page with every decision, the error, and the runs made during it" do

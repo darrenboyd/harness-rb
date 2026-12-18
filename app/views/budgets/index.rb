@@ -9,7 +9,7 @@ class Views::Budgets::Index < Views::Base
   end
 
   def view_template
-    page_header("Budgets") { a(href: root_path, class: "underline") { "all work" } }
+    page_header("Budgets") { a(href: work_path, class: "underline") { "all work" } }
 
     table(class: "mb-6 w-full border-collapse overflow-hidden rounded-lg border border-line bg-surface text-sm") do
       thead do

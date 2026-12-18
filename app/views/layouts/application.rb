@@ -19,7 +19,14 @@ class Views::Layouts::Application < Views::Base
       body(class: "min-h-full bg-canvas text-ink antialiased") do
         header(class: "border-b border-line bg-surface") do
           div(class: "mx-auto flex max-w-6xl items-center justify-between px-4 py-3") do
-            a(href: root_path, class: "font-semibold") { "Harness" }
+            nav(class: "flex items-baseline gap-4 text-sm") do
+              a(href: root_path, class: "text-base font-semibold") { "Harness" }
+              if Current.user
+                { "Work" => work_path, "Budgets" => budgets_path, "Track record" => track_record_path }.each do |name, path|
+                  a(href: path, class: "text-muted hover:text-ink") { name }
+                end
+              end
+            end
             if Current.user
               div(class: "flex items-center gap-3 text-sm text-muted") do
                 span { Current.user.email_address }
