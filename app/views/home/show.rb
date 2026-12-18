@@ -44,6 +44,7 @@ class Views::Home::Show < Views::Base
       span(class: "text-muted") { "Read" }
       a(href: pull.url, class: "font-medium text-active-ink underline") { "#{pull.project} ##{pull.number}" }
       span(class: "font-medium") { pull.titles.join(", ") }
+      span(class: "font-medium text-alert-ink") { "fixes an advisory" } if pull.advisory
       span(class: "text-muted") { [ ("tier #{pull.tier}" if pull.tier), ("CI #{pull.ci.tr("_", " ")}" if pull.ci) ].compact.join(" · ") }
     end
   end

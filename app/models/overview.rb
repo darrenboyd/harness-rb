@@ -6,7 +6,7 @@ class Overview
   # `seen` and `at` are a label and a time ("looked", 12 minutes ago), or nil when it has none.
   Part = Data.define(:key, :name, :does, :never, :facts, :seen, :at)
   # One open pull request waiting to be read, and the work it answers.
-  Pull = Data.define(:project, :number, :url, :titles, :tier, :ci)
+  Pull = Data.define(:project, :number, :url, :titles, :tier, :ci, :advisory)
 
   # What each part is for, and the one thing it must never do. The pages about a part say the same.
   PARTS = {
@@ -34,7 +34,8 @@ class Overview
     @pulls ||= WorkItem.where(state: "in_review").where.not(pull_number: nil).includes(:runs).order(:project, :pull_number, :key)
                        .group_by { [ it.project, it.pull_number ] }.map do |(project, number), items|
       last = items.flat_map(&:runs).max_by(&:started_at)
-      Pull.new(project:, number:, url: items.first.pull_url, titles: items.map(&:title), tier: items.filter_map(&:tier).max, ci: last&.ci_state)
+      Pull.new(project:, number:, url: items.first.pull_url, titles: items.map(&:title), tier: items.filter_map(&:tier).max, ci: last&.ci_state,
+               advisory: items.any? { it.facts["advisories"].present? })
     end
   end
 
