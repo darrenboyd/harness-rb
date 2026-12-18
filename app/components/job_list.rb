@@ -2,7 +2,7 @@
 
 # The most recent jobs, one row each: when, what started it, how it ended, and a line per project.
 class Components::JobList < Components::Base
-  ORDER = %w[close update refresh attempt wait parked report skip].freeze
+  ORDER = %w[close update refresh attempt wait parked report held skip].freeze
 
   # One line for a project's turn: what went wrong, or how many candidates got each decision
   # (work the job decided on and never reached is counted apart), or failing both the last

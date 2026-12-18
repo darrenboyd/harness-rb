@@ -26,6 +26,13 @@ module Decide
     def keys = candidates.map { |c| c["key"] }
   end
 
+  # What can be decided, besides the work itself (close, update, refresh, attempt):
+  #   wait    it could be done, and a limit holds it back for a later turn
+  #   parked  a run tried it and failed, and it waits for a person
+  #   report  tier 3: a person should do it, and is told
+  #   held    it is behind and can't move yet: the cooldown, a requirement, or bundler won't
+  #   skip    it is already taken care of: proposed, moved by another pull request, or turned down
+
   module_function
 
   def call(candidates:, pulls:, ledger:, now: Time.now)
@@ -80,7 +87,7 @@ module Decide
 
   def one(candidate, pulls, open_pulls, ledger, now)
     key, name = candidate["key"], candidate["name"]
-    return [:skip, candidate["tier_reasons"].join("; ")] unless candidate["target"]
+    return [:held, candidate["tier_reasons"].join("; ")] unless candidate["target"]
     return [:report, "tier 3: #{candidate["tier_reasons"].join("; ")}"] if candidate["tier"] == 3
 
     if (pull = open_pulls.find { |p| p[:keys].include?(key) })
@@ -100,7 +107,7 @@ module Decide
     case last && last["outcome"]
     when "not_moved"
       wait = RETRY_NOT_MOVED_AFTER - (now - Time.parse(last["at"]))
-      return [:skip, "bundler wouldn't move it on #{last["at"][0, 10]}; asking again in #{(wait / 86_400).ceil} days"] if wait.positive?
+      return [:held, "bundler wouldn't move it on #{last["at"][0, 10]}; asking again in #{(wait / 86_400).ceil} days"] if wait.positive?
     when "broke", "repair_failed", "refused", "timed_out"
       return [:parked, "#{last["outcome"].tr("_", " ")} in #{last["run"]}; needs a person"]
     when "died" # once is bad luck and is tried again from a clean clone; twice running is a pattern

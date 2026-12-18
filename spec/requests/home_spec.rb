@@ -33,7 +33,7 @@ RSpec.describe "The home page" do
     expect(response.body.index("Needs you")).to be < response.body.index("How work moves")
   end
 
-  it "says what the last job held back, and leads to the dispatcher's page" do
+  it "says what the last job kept back, and leads to the dispatcher's page" do
     record = JobRecord.start(started_by: "schedule")
     turn = record.turn("shop")
     turn.decided([ Decide::Decision.new([ { "name" => "pg" } ], :wait, "only 3 may be open") ])
@@ -41,6 +41,6 @@ RSpec.describe "The home page" do
 
     get root_path
 
-    expect(response.body).to include("1 held back last turn", %(href="#{dispatcher_path}"))
+    expect(response.body).to include("1 over a limit last turn", %(href="#{dispatcher_path}"))
   end
 end
