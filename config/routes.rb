@@ -5,6 +5,7 @@ Rails.application.routes.draw do
 
   root "home#show"
   get "work" => "work_items#index", as: :work
+  resource :detector, only: :show
   resources :runs, only: :show
   resources :jobs, only: %i[create show]
   resources :budgets, only: :index
