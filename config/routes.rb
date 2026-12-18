@@ -8,6 +8,7 @@ Rails.application.routes.draw do
   resource :detector, only: :show
   resource :dispatcher, only: :show
   resource :worker, only: :show
+  resource :gate, only: :show
   resources :runs, only: :show
   resources :jobs, only: %i[create show]
   resources :budgets, only: :index

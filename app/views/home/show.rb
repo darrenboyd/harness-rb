@@ -87,7 +87,7 @@ class Views::Home::Show < Views::Base
     when :detector then detector_path
     when :dispatcher then dispatcher_path
     when :worker then worker_path
-    when :gate then work_path
+    when :gate then gate_path
     when :record then track_record_path
     end
   end
