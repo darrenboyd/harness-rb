@@ -19,7 +19,7 @@ require "time"
 #               failed, it is what makes the work no longer parked, once.
 module Decide
   RETRY_NOT_MOVED_AFTER = 7 * 86_400 # ask bundler again weekly; its answer changes only when other gems do
-  OPEN_PULLS_CAP = 3                 # more unreviewed pull requests than this helps nobody
+  OPEN_PULLS_CAP = 3                 # more unreviewed pull requests than this helps nobody; a fix for an advisory is opened anyway
 
   Decision = Struct.new(:candidates, :action, :reason, :pull) do
     def names = candidates.map { |c| c["name"] }
@@ -73,12 +73,16 @@ module Decide
 
     # Finish what's started before starting anything new. Then lowest risk first, and no more
     # open pull requests than the cap. A refresh opens nothing, so it doesn't count against it,
-    # and a pull request about to be closed leaves its place free.
+    # and a pull request about to be closed leaves its place free. A fix for an advisory is
+    # attempted whatever is open: the cap is there so pull requests nobody has read don't pile
+    # up, and this is the one a person wants however many are waiting. Once open it counts like
+    # any other, so ordinary upgrades wait until there is room again.
     ordered = close + refresh + urgent + rest.sort_by { |d| [d.action == :attempt ? 0 : 1, d.candidates.map { |c| c["tier"] || 9 }.max, d.names.first] }
     room = OPEN_PULLS_CAP - open_pulls.size
     ordered.each do |d|
       next unless d.action == :attempt
-      if room.positive? then room -= 1
+      if urgent.include?(d) then d.reason += "; past the limit of #{OPEN_PULLS_CAP} open pull requests, because it fixes an advisory" unless room.positive?
+      elsif room.positive? then room -= 1
       else d.action, d.reason = :wait, "only #{OPEN_PULLS_CAP} harness pull requests may be open at once"
       end
     end

@@ -120,6 +120,19 @@ class DecideTest < Minitest::Test
     assert_equal ["rack+websocket-driver", "aaa"], result.keys
   end
 
+  def test_a_fix_for_an_advisory_is_attempted_past_the_cap_and_nothing_else_is
+    open = (30..32).map { pull(it, "open", keys: ["shop:gem:open#{it}:1.0.1"]) }
+    result = decide([candidate("aaa", tier: 0), candidate("crass", tier: 2, advisories: [{ "id" => "GHSA-x" }])], pulls: open)
+    assert_equal({ "crass" => :attempt, "aaa" => :wait }, result.transform_values(&:first))
+    assert_match(/past the limit of 3 open pull requests, because it fixes an advisory/, result["crass"].last)
+  end
+
+  def test_a_fix_for_an_advisory_takes_no_room_from_the_others_and_says_nothing_when_there_is_room
+    result = decide([candidate("crass", tier: 2, advisories: [{ "id" => "GHSA-x" }]), *%w[aaa bbb ccc ddd].map { candidate(it) }])
+    assert_equal %i[attempt attempt attempt attempt wait], result.values.map(&:first)
+    assert_equal "patch, runtime", result["crass"].last
+  end
+
   def family(name, tier: 0) = candidate(name, tier: tier).merge("family" => "rspec-core+rspec-mocks+rspec-support")
 
   def test_a_family_goes_together_at_its_highest_tier
