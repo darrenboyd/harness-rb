@@ -1,4 +1,4 @@
-require Rails.root.join("control/ci")
+require Rails.root.join("gate/ci")
 
 # One try at one or more pieces of work: a script or an agent, started by the harness, on a
 # fresh clone. The work item says where the work stands; its runs say how it got there.
@@ -26,7 +26,7 @@ require Rails.root.join("control/ci")
 # time limit shorter than the lease, so a run still marked running after its lease has expired
 # can only mean the process running it died, and Run.reconcile clears it away.
 class Run < ApplicationRecord
-  CI_STATES = %w[passed failed inconclusive running none not_allowed].freeze # see control/ci.rb
+  CI_STATES = %w[passed failed inconclusive running none not_allowed].freeze # see gate/ci.rb
   KINDS = %w[attempt repair refresh].freeze
   # What an outcome means for the work: where the item goes next.
   NEXT_STATE = {

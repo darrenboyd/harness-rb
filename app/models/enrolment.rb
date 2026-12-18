@@ -1,6 +1,6 @@
 require "open3"
-require Rails.root.join("control/github_app")
-require Rails.root.join("jobs/project_config")
+require Rails.root.join("gate/github_app")
+require Rails.root.join("worker/project_config")
 
 # Adding a repository to the ones the harness works on, and checking the harness can work on it.
 #

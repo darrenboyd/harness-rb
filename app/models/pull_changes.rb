@@ -1,5 +1,5 @@
-require Rails.root.join("control/github_app")
-require Rails.root.join("control/pulls")
+require Rails.root.join("gate/github_app")
+require Rails.root.join("gate/pulls")
 
 # What people have done with the harness's pull requests since it last looked.
 #

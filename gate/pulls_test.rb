@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby control/pulls_test.rb
+#   ruby gate/pulls_test.rb
 
 require "minitest/autorun"
 require "json"

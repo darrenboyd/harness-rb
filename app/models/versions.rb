@@ -7,12 +7,12 @@
 module Versions
   # The rules: which tier a change is, what to do about it, what counts as a clean base, what a
   # diff may contain, what a pull request claims, and how an agent's report is checked.
-  POLICY = %w[jobs/gems/tier.rb jobs/gems/family.rb jobs/gems/decide.rb jobs/gems/attempt_plan.rb jobs/gems/baseline.rb jobs/gems/planned_moved.rb
-              jobs/gems/guards.rb jobs/gems/proposal.rb jobs/project_config.rb worker/check].freeze
+  POLICY = %w[playbooks/gems/tier.rb playbooks/gems/family.rb playbooks/gems/decide.rb playbooks/gems/attempt_plan.rb playbooks/gems/baseline.rb playbooks/gems/planned_moved.rb
+              playbooks/gems/guards.rb playbooks/gems/proposal.rb worker/project_config.rb worker/check].freeze
   # What the harness tells an agent and lets it do: its standing rules, the task it writes, the
   # shape of the answer it demands, and the script holding the model and the tools allowed. The
   # project's own CLAUDE.md is also given to the agent; that is in the run's record, at the base commit.
-  PROMPT = %w[worker/rules.md jobs/gems/repair_task.rb worker/result.schema.json control/repair].freeze
+  PROMPT = %w[worker/rules.md playbooks/gems/repair_task.rb worker/result.schema.json playbooks/gems/repair].freeze
 
   module_function
 

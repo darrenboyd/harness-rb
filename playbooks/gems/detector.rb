@@ -107,7 +107,7 @@ candidates = outdated.sort.map do |name, (newest, installed_s)|
                     .map { |spec| "#{spec.name} (#{spec.dependencies.find { |d| d.name == name }.requirement})" }
 
   {
-    key: target && "gem:#{name}:#{target}", # the trusted side puts the project in front (control/tier)
+    key: target && "gem:#{name}:#{target}", # the trusted side puts the project in front (playbooks/gems/add-tiers)
     name: name, installed: installed.to_s, newest: newest || newer.last&.first&.to_s, target: target&.to_s,
     distance: target && distance(installed, target),
     direct: !dep.nil?, groups: groups_of[name].sort, requirement: dep && dep.requirement.to_s,

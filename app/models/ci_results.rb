@@ -1,6 +1,6 @@
-require Rails.root.join("control/github_app")
-require Rails.root.join("control/ci")
-require Rails.root.join("control/pulls")
+require Rails.root.join("gate/github_app")
+require Rails.root.join("gate/ci")
+require Rails.root.join("gate/pulls")
 
 # Reads what each project's CI said about the commits the harness pushed, and keeps it on the run.
 # CI takes minutes and a run is over as soon as it has pushed, so this is asked afterwards.

@@ -45,7 +45,7 @@ class WorkItem < ApplicationRecord
   PULL_STATES = { "open" => "in_review", "merged" => "merged", "closed" => "abandoned" }.freeze
   PULL_RANK = %w[merged open closed].freeze # when one piece of work has had several pull requests, the one that counts
 
-  # Take in the harness's pull requests for one project, as read from GitHub (control/pulls.rb).
+  # Take in the harness's pull requests for one project, as read from GitHub (gate/pulls.rb).
   # GitHub is the truth about a proposal's fate: merged or closed always wins. An open pull
   # request means in review, except for work that is running or parked for a person: the pull
   # request being open doesn't make a failed refresh fine. Work a pull request answers that the

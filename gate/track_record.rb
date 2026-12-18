@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "base64"
-require_relative "../jobs/gems/main_moved"
+require_relative "../playbooks/gems/main_moved"
 
 # What became of the harness's pull requests after it opened them, read from GitHub by trusted
 # code. Two questions: did a person have to change it before merging, and did it have to be undone

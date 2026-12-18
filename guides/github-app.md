@@ -12,8 +12,8 @@ and to install it there.
 
 From a clone of this repository, with Ruby installed:
 
-    control/create-github-app                # the App belongs to your account
-    control/create-github-app --org acme     # or to an organization
+    gate/create-github-app                # the App belongs to your account
+    gate/create-github-app --org acme     # or to an organization
 
 It prints an address on your own machine. Open it in a browser signed in to GitHub and press
 **Continue to GitHub**. GitHub shows the App's name, which you can change (pull requests will be
@@ -80,7 +80,7 @@ pages, which needs no credentials.
 
 Ask for a token for one repository. This prints what the App may do and never prints the token:
 
-    control/github_app.rb acme/shop
+    gate/github_app.rb acme/shop
 
     app:          acme-harness (acts as acme-harness[bot])
     app may:      checks=read, contents=write, metadata=read, pull_requests=write, statuses=read

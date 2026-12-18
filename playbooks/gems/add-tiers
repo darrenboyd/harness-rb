@@ -3,9 +3,9 @@
 
 # Say which project a detection file is for, add a tier to every candidate, and print a summary.
 #
-#   control/tier detections/<project>-<timestamp>.json <project> <commit> <project.json> <Gemfile.lock>
+#   playbooks/gems/add-tiers detections/<project>-<timestamp>.json <project> <commit> <project.json> <Gemfile.lock>
 #
-# project.json is the project's own settings, as control/project-config read them from main.
+# project.json is the project's own settings, as worker/project-config read them from main.
 #
 # The facts came from a worker container. Three things are added here, on the trusted side. The
 # project's name goes on the file and in front of every key, so a container can't say its
@@ -14,11 +14,11 @@
 # go together, from the lockfile as it was cloned.
 
 require "json"
-require_relative "../jobs/gems/tier"
-require_relative "../jobs/gems/family"
+require_relative "tier"
+require_relative "family"
 
 path, name, commit, settings, lockfile = ARGV
-abort "usage: control/tier <detection.json> <project> <commit> <project.json> <Gemfile.lock>" unless lockfile
+abort "usage: playbooks/gems/add-tiers <detection.json> <project> <commit> <project.json> <Gemfile.lock>" unless lockfile
 detection = { "app" => name }.merge(JSON.parse(File.read(path)).except("app"))
 project = JSON.parse(File.read(settings))
 families = Family.all(File.read(lockfile))

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby control/gem_index_test.rb
+#   ruby playbooks/gems/gem_index_test.rb
 
 require "minitest/autorun"
 require "tmpdir"

@@ -7,7 +7,7 @@ RSpec.describe RunEvent do
   before { Project.create!(name: "shop", owner: "acme", repo: "shop") }
 
   it "numbers a run's events in the order they were written" do
-    run.log("step", "control/attempt")
+    run.log("step", "playbooks/gems/attempt")
     run.finish("not_moved")
 
     expect(run.events.pluck(:seq, :source, :kind)).to eq([ [ 1, "harness", "started" ], [ 2, "harness", "step" ], [ 3, "harness", "finished" ] ])

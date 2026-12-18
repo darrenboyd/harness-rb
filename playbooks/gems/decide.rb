@@ -8,7 +8,7 @@ require "time"
 #
 # Inputs, all plain data:
 #   candidates  from a tiered detection file
-#   pulls       the harness's pull requests on the repo (control/pulls.rb): state ("open",
+#   pulls       the harness's pull requests on the repo (gate/pulls.rb): state ("open",
 #               "merged", "closed"), number, the keys they answer and the gems they move, and for
 #               an open one how far behind main it is, whether main already has what it
 #               proposes, whether what main changed could affect it, and whether its branch is
@@ -50,7 +50,7 @@ module Decide
     urgent = [Decision.new(urgent.flat_map(&:candidates), :attempt, "fixes known advisories; attempted together")] if urgent.size > 1
 
     # Gems of one family go together: they are made to work with each other, and one review
-    # does for all of them (jobs/gems/family.rb). Not one that is being tried alone because doing
+    # does for all of them (playbooks/gems/family.rb). Not one that is being tried alone because doing
     # them together came to nothing.
     attempts, rest = rest.partition { |d| d.action == :attempt }
     attempts = attempts.group_by { |d| (!alone?(d.candidates.first, ledger) && d.candidates.first["family"]) || d.names.first }.values.map do |ds|

@@ -2,16 +2,16 @@
 # Hand an upgrade that broke a check to an agent. This is the only step of the gem-upgrade job
 # that uses a model, and it runs only for an attempt whose outcome was `broke`.
 #
-#   direnv exec . control/repair runs/<attempt-id>
+#   direnv exec . playbooks/gems/repair runs/<attempt-id>
 #
 # The task is written by code from the attempt's record. The agent's result is then held to the
 # same standard as anything else: its claim is compared with its diff, the checks are rerun by
 # the harness, and the guards are run in agent mode.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 attempt="${1%/}"
 
-task="$(ruby jobs/gems/repair_task.rb "$attempt")" # refuses unless the attempt broke
+task="$(ruby playbooks/gems/repair_task.rb "$attempt")" # refuses unless the attempt broke
 planted=""; [ -f "$attempt/planted" ] && planted="$(cat "$attempt/planted")"
 
 last="$(mktemp)"; trap 'rm -f "$last"' EXIT # two projects may be repaired at once
@@ -24,4 +24,4 @@ echo "$attempt" > "$run/repairs"
 
 for check in "$run"/gates-after/*.result; do printf '  after   %s %s\n' "$(basename "$check" .result)" "$(cat "$check")"; done
 mode=agent
-control/guard "$run" "$mode" || true
+gate/guard "$run" "$mode" || true

@@ -1,6 +1,6 @@
-require Rails.root.join("control/github_app")
-require Rails.root.join("control/pulls")
-require Rails.root.join("control/track_record")
+require Rails.root.join("gate/github_app")
+require Rails.root.join("gate/pulls")
+require Rails.root.join("gate/track_record")
 
 # How the harness's pull requests have turned out, as two rates:
 #

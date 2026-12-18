@@ -3,14 +3,14 @@
 
 # Turn what a gem-upgrade run left behind into a pull request, as the harness's bot.
 #
-#   direnv exec . control/propose runs/<id>          # dry run: show the pull request, build the commit
-#   direnv exec . control/propose runs/<id> --push   # also push and open it
-#   direnv exec . control/propose runs/<id> --refresh 30 [--push]
+#   direnv exec . gate/propose runs/<id>          # dry run: show the pull request, build the commit
+#   direnv exec . gate/propose runs/<id> --push   # also push and open it
+#   direnv exec . gate/propose runs/<id> --refresh 30 [--push]
 #                                                    # replace what pull request #30 holds with this
 #                                                    # run: the same work, done again on a newer main
 #
 # "The sandbox proposes, trusted code disposes." The run's container is gone. This script is the
-# trusted side: it decides from the record whether the change may be proposed (jobs/gems/proposal.rb
+# trusted side: it decides from the record whether the change may be proposed (playbooks/gems/proposal.rb
 # refuses unless checks, guards and claim all hold), writes every word of the pull request itself,
 # and holds the only credential that can push.
 
@@ -18,14 +18,14 @@ require "json"
 require "tmpdir"
 require "open3"
 require_relative "github_app"
-require_relative "../jobs/gems/proposal"
+require_relative "../playbooks/gems/proposal"
 
 OWNER, REPO = ENV.fetch("HARNESS_REPO") { abort "set HARNESS_REPO=owner/name: which repo to work on" }.split("/", 2)
 BRANCH_PREFIX = "harness/" # the bot pushes nowhere else
 
 STOP = File.join(ENV.fetch("HARNESS_DATA") { File.expand_path("..", __dir__) }, "state/stop") # the kill switch (app/models/kill_switch.rb)
 
-run = ARGV.reject { |a| a.start_with?("--") }.first or abort "usage: control/propose runs/<id> [--push]"
+run = ARGV.reject { |a| a.start_with?("--") }.first or abort "usage: gate/propose runs/<id> [--push]"
 run = File.expand_path(run)
 push = ARGV.include?("--push")
 refresh = (i = ARGV.index("--refresh")) && Integer(ARGV[i + 1])

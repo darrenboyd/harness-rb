@@ -1,5 +1,5 @@
 # Shared steps for anything that runs in a worker container: an agent run (worker/run) or
-# an attempt with no model (control/attempt). Sourced, not executed. All of this is the trusted
+# an attempt with no model (playbooks/gems/attempt). Sourced, not executed. All of this is the trusted
 # side: it runs where the harness does, and the container, on the worker machine, only ever receives copies.
 
 # The Docker daemon that runs worker containers. Never the one this code itself runs under.
@@ -31,14 +31,14 @@ harness_begin() {
 # harness-net, an internal network whose one way out is a proxy with a short list of hosts. It is
 # given the model API key only when asked, and by name, so the value never appears in a command.
 harness_container() {
-  "$harness_root/control/clone" "$clone/repo" --depth 1
+  "$harness_root/gate/clone" "$clone/repo" --depth 1
   git -C "$clone/repo" rev-parse HEAD > "$out/base-commit"
   # The project's own settings (.harness.yml), read here from main as it was cloned, before any
   # container exists. A malformed file stops the run.
-  "$harness_root/control/project-config" "$clone/repo" "${HARNESS_REPO#*/}" > "$out/project.json"
+  "$harness_root/worker/project-config" "$clone/repo" "${HARNESS_REPO#*/}" > "$out/project.json"
   # For testing the harness only: HARNESS_PLANT names a directory of files to lay over the clone
   # before the run, to create a situation the real repo doesn't have (an upgrade that breaks).
-  # The run is marked, and control/propose refuses to turn a planted run into a pull request.
+  # The run is marked, and gate/propose refuses to turn a planted run into a pull request.
   if [ -n "${HARNESS_PLANT:-}" ]; then
     cp -r "$HARNESS_PLANT/." "$clone/repo/"
     git -C "$clone/repo" add -A
@@ -56,7 +56,7 @@ harness_container() {
   docker cp "$clone/repo/." "$container:/home/worker/repo"
   docker exec -u root "$container" chown -R worker:worker /home/worker/repo
   # Hand over the harness's copy of the gem index, so bundler fetches only what is new.
-  "$harness_root/control/gem-index" "$container" || true
+  "$harness_root/playbooks/gems/gem-index" "$container" || true
 }
 
 # in_repo <command>: run a command in the repo inside the container, with a wall-clock limit

@@ -9,7 +9,7 @@ require "rubygems"
 # lands on main can't change what an upgrade does: another gem with nothing in common, a view, a
 # test. Then it is enough to bring the branch up to date and let CI run on the result.
 #
-# This answers from plain data, read from GitHub by trusted code (control/pulls.rb). It names
+# This answers from plain data, read from GitHub by trusted code (gate/pulls.rb). It names
 # the reason when main's changes could matter and returns nil when they can't. Where it can't
 # tell, it says they could.
 module MainMoved

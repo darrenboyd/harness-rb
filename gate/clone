@@ -3,7 +3,7 @@
 
 # Clone a project's repo as the harness's bot, with a short-lived token that can only read it.
 #
-#   HARNESS_REPO=owner/name direnv exec . control/clone <destination> [git clone options, e.g. --depth 1]
+#   HARNESS_REPO=owner/name direnv exec . gate/clone <destination> [git clone options, e.g. --depth 1]
 #
 # The trusted side used to clone with my SSH key. It shouldn't depend on a person's credential:
 # the harness has its own identity, and a schedule on another machine won't have my key.
@@ -12,7 +12,7 @@ require "open3"
 require_relative "github_app"
 
 destination, *options = ARGV
-abort "usage: control/clone <destination> [git clone options]" unless destination
+abort "usage: gate/clone <destination> [git clone options]" unless destination
 
 owner, repo = ENV.fetch("HARNESS_REPO") { abort "set HARNESS_REPO=owner/name: which repo to work on" }.split("/", 2)
 token = GithubApp.new.token_for(owner: owner, repo: repo, permissions: { contents: "read" })

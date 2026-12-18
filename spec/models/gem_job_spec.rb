@@ -12,7 +12,7 @@ RSpec.describe GemJob do
   let(:repos_named) { [] }    # the repo each script was told to work on
   let(:cleaned) { [] }        # the runs whose containers were removed
   # What each script prints and whether it succeeded. %{id} is the run's name, which the job chose.
-  let(:answers) { { "control/attempt" => [ "%{id}  clean  (tier 1, no model)\n", true ], "control/propose" => [ "opened https://example/pull/40\n", true ] } }
+  let(:answers) { { "playbooks/gems/attempt" => [ "%{id}  clean  (tier 1, no model)\n", true ], "gate/propose" => [ "opened https://example/pull/40\n", true ] } }
 
   def candidate(name, tier: 1)
     { "key" => "shop:gem:#{name}:1.0.1", "name" => name, "installed" => "1.0.0", "target" => "1.0.1", "tier" => tier,
@@ -23,8 +23,8 @@ RSpec.describe GemJob do
     shell = lambda do |*command, env: {}|
       commands << command
       repos_named << env["HARNESS_REPO"]
-      states_seen.concat(WorkItem.pluck(:state)) if command.first == "control/attempt"
-      next [ "shop at abc1234\n-> #{detection_path}\n", true ] if command.first == "control/detect" && !answers.key?("control/detect")
+      states_seen.concat(WorkItem.pluck(:state)) if command.first == "playbooks/gems/attempt"
+      next [ "shop at abc1234\n-> #{detection_path}\n", true ] if command.first == "playbooks/gems/detect" && !answers.key?("playbooks/gems/detect")
 
       text, *rest = answers.fetch(command.first)
       [ format(text, id: env["HARNESS_RUN_ID"]), *rest ]
@@ -49,20 +49,20 @@ RSpec.describe GemJob do
   it "decides without doing anything on a dry run" do
     job(dry: true).call
 
-    expect(commands.map(&:first)).to eq([ "control/detect" ])
+    expect(commands.map(&:first)).to eq([ "playbooks/gems/detect" ])
     expect(WorkItem.sole.state).to eq("queued")
     expect(Run.count).to eq(0)
   end
 
   it "says so when detection is killed at its time limit, and starts nothing" do
-    answers["control/detect"] = [ "", false, true ]
+    answers["playbooks/gems/detect"] = [ "", false, true ]
 
     expect { job(push: true).call }.to raise_error(/detection was killed at its time limit of 10 minutes. It printed nothing/)
     expect(Run.count).to eq(0)
   end
 
   it "says what detection printed when it fails" do
-    answers["control/detect"] = [ "clone failed:\nfatal: unable to access\n", false, false ]
+    answers["playbooks/gems/detect"] = [ "clone failed:\nfatal: unable to access\n", false, false ]
 
     expect { job(push: true).call }.to raise_error(/detection failed: clone failed:\nfatal: unable to access/)
   end
@@ -73,7 +73,7 @@ RSpec.describe GemJob do
     expect(states_seen).to eq([ "running" ])
     run = Run.sole
     expect(run.record).to match(/\Aa\d{8}-\d{6}\z/)
-    expect(commands.last).to eq([ "control/propose", run.record_path.to_s, "--push" ])
+    expect(commands.last).to eq([ "gate/propose", run.record_path.to_s, "--push" ])
     expect(WorkItem.sole).to have_attributes(state: "in_review", reason: "proposed in #{run.record}")
     expect(run).to have_attributes(kind: "attempt", project: "shop", state: "finished", outcome: "proposed", work_items: [ WorkItem.sole ])
   end
@@ -82,7 +82,7 @@ RSpec.describe GemJob do
     job(push: true).call
 
     expect(Run.sole.events.pluck(:kind)).to eq(%w[started step step_ended step step_ended finished])
-    expect(Run.sole.events.pluck(:summary)).to include(a_string_matching(/\Acontrol\/attempt .* \(limit 25 minutes\)\z/), a_string_matching(/\Acontrol\/propose ended normally after \d+ s\z/))
+    expect(Run.sole.events.pluck(:summary)).to include(a_string_matching(/\Aplaybooks\/gems\/attempt .* \(limit 25 minutes\)\z/), a_string_matching(/\Agate\/propose ended normally after \d+ s\z/))
   end
 
   it "puts the work back in the queue when it wasn't allowed to push" do
@@ -93,7 +93,7 @@ RSpec.describe GemJob do
   end
 
   it "queues work bundler wouldn't move, and doesn't ask again the next day" do
-    answers["control/attempt"] = [ "%{id}  not_moved\n", true ]
+    answers["playbooks/gems/attempt"] = [ "%{id}  not_moved\n", true ]
     2.times { job(push: true).call }
 
     expect(WorkItem.sole.state).to eq("queued")
@@ -101,20 +101,20 @@ RSpec.describe GemJob do
   end
 
   it "hands a broken upgrade to an agent, as a second run" do
-    answers["control/attempt"] = [ "%{id}  broke\n", true ]
-    answers["control/repair"] = [ "%{id}  exit 0\n", true ]
+    answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+    answers["playbooks/gems/repair"] = [ "%{id}  exit 0\n", true ]
     job(push: true).call
 
     attempt, repair = Run.order(:id).to_a
     expect([ attempt.kind, attempt.outcome, repair.kind, repair.outcome ]).to eq(%w[attempt broke repair proposed])
     expect(repair.record).to start_with("r")
-    expect(commands).to include([ "control/repair", attempt.record_path.to_s ], [ "control/propose", repair.record_path.to_s, "--push" ])
+    expect(commands).to include([ "playbooks/gems/repair", attempt.record_path.to_s ], [ "gate/propose", repair.record_path.to_s, "--push" ])
     expect(WorkItem.sole.state).to eq("in_review")
   end
 
   it "gives the agent an allowance, and counts the whole of it when the agent leaves no cost figure" do
-    answers["control/attempt"] = [ "%{id}  broke\n", true ]
-    answers["control/repair"] = [ "", false, true ] # killed by its time limit
+    answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+    answers["playbooks/gems/repair"] = [ "", false, true ] # killed by its time limit
     job(push: true).call
 
     expect(Run.order(:id).pluck(:kind, :outcome, :budget_usd, :cost_usd)).to eq([ [ "attempt", "broke", 0, 0 ], [ "repair", "timed_out", 2, 2 ] ])
@@ -122,12 +122,12 @@ RSpec.describe GemJob do
   end
 
   it "doesn't start an agent it can't afford, and tries the work again when there is room" do
-    answers["control/attempt"] = [ "%{id}  broke\n", true ]
-    answers["control/repair"] = [ "%{id}  exit 0\n", true ]
+    answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+    answers["playbooks/gems/repair"] = [ "%{id}  exit 0\n", true ]
     project.update!(monthly_budget_usd: 1)
     job(push: true).call
 
-    expect(commands.map(&:first)).not_to include("control/repair")
+    expect(commands.map(&:first)).not_to include("playbooks/gems/repair")
     expect(Run.sole.outcome).to eq("over_budget")
     expect(WorkItem.sole.state).to eq("queued")
     expect(output.string).to include("shop's monthly budget is $1.00, $0.00 is committed, and this run may spend up to $2.00")
@@ -138,7 +138,7 @@ RSpec.describe GemJob do
   end
 
   it "parks a broken upgrade for a person when no repairs are allowed, and leaves it parked" do
-    answers["control/attempt"] = [ "%{id}  broke\n", true ]
+    answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
     2.times { job(push: true, repairs: 0).call }
 
     expect(WorkItem.sole).to have_attributes(state: "needs_human", reason: "broke in #{Run.sole.record}")
@@ -146,7 +146,7 @@ RSpec.describe GemJob do
   end
 
   it "parks work the trusted side refuses to propose" do
-    answers["control/propose"] = [ "refusing to propose: the guards failed\n", false ]
+    answers["gate/propose"] = [ "refusing to propose: the guards failed\n", false ]
     job(push: true).call
 
     expect(WorkItem.sole.state).to eq("needs_human")
@@ -156,21 +156,21 @@ RSpec.describe GemJob do
   it "stops when main is already failing, and leaves the work queued" do
     candidates << candidate("rack")
     detect
-    answers["control/attempt"] = [ "%{id}  base_broken\n", true ]
+    answers["playbooks/gems/attempt"] = [ "%{id}  base_broken\n", true ]
     job(push: true).call
 
-    expect(commands.count { it.first == "control/attempt" }).to eq(1)
+    expect(commands.count { it.first == "playbooks/gems/attempt" }).to eq(1)
     expect(WorkItem.pluck(:state).uniq).to eq([ "queued" ])
     expect(Run.sole.outcome).to eq("base_broken")
   end
 
   it "parks work whose attempt hit its time limit" do
-    answers["control/attempt"] = [ "", false, true ]
+    answers["playbooks/gems/attempt"] = [ "", false, true ]
     job(push: true).call
 
     expect(Run.sole.outcome).to eq("timed_out")
     expect(WorkItem.sole.state).to eq("needs_human")
-    expect(commands.map(&:first)).not_to include("control/propose")
+    expect(commands.map(&:first)).not_to include("gate/propose")
   end
 
   it "does nothing at all while the kill switch is on" do
@@ -184,7 +184,7 @@ RSpec.describe GemJob do
   it "stops between pieces of work when the kill switch is set during a run" do
     candidates << candidate("rack")
     detect
-    answers["control/propose"] = [ "opened https://example/pull/40\n", true ]
+    answers["gate/propose"] = [ "opened https://example/pull/40\n", true ]
     allow(KillSwitch).to receive_messages(reason: "testing")
     allow(KillSwitch).to receive(:on?).and_return(false, false, true)
     job(push: true).call
@@ -254,16 +254,16 @@ RSpec.describe GemJob do
     let(:pulls) { [ { number: 34, state: "open", keys: [ KEY ], moves: [ "puma" ], behind: 2, head: "abc", harness_head: "abc", url: "https://example/pull/34" } ] }
 
     it "refreshes it" do
-      answers["control/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
+      answers["gate/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
       job(push: true).call
 
-      expect(commands.last).to eq([ "control/propose", Run.sole.record_path.to_s, "--refresh", "34", "--push" ])
+      expect(commands.last).to eq([ "gate/propose", Run.sole.record_path.to_s, "--refresh", "34", "--push" ])
       expect(Run.sole).to have_attributes(kind: "refresh", outcome: "refreshed")
       expect(WorkItem.sole).to have_attributes(state: "in_review", pull_number: 34)
     end
 
     it "parks it for a person when the work can't be done again" do
-      answers["control/attempt"] = [ "%{id}  broke\n", true ]
+      answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
       job(push: true, repairs: 0).call
 
       expect(Run.sole.outcome).to eq("refresh_failed")
@@ -292,7 +292,7 @@ RSpec.describe GemJob do
     end
 
     it "redoes the work when it no longer merges cleanly" do
-      answers["control/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
+      answers["gate/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
       decisions = job(push: true, update:, max: 1).tap { result.replace([ :conflict ]) }.call
 
       expect(decisions.first).to have_attributes(action: :refresh, reason: "#34 no longer merges cleanly with main; doing it again on the new main")

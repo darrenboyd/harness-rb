@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby control/track_record_test.rb
+#   ruby gate/track_record_test.rb
 
 require "minitest/autorun"
 require_relative "github_app"
