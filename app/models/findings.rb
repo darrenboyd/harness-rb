@@ -19,8 +19,5 @@ class Findings
 
   # The error of the latest job's turn at a project, if that turn failed. Detection is a turn's
   # first step, and a turn that fails there says so.
-  def self.last_error(project)
-    record = JobRecord.where(dry: false).where("projects @> ?", [ { name: project } ].to_json).recent.first or return
-    record.projects.find { it["name"] == project }["error"]
-  end
+  def self.last_error(project) = JobRecord.latest_turn(project)&.then { |_, turn| turn["error"] }
 end

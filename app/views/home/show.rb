@@ -84,7 +84,7 @@ class Views::Home::Show < Views::Base
   def href(part)
     case part.key
     when :detector then detector_path
-    when :dispatcher then @overview.latest_job ? job_path(@overview.latest_job) : work_path
+    when :dispatcher then dispatcher_path
     when :worker then @overview.latest_run ? run_path(@overview.latest_run) : budgets_path
     when :gate then work_path
     when :record then track_record_path
