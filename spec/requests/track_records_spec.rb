@@ -1,8 +1,19 @@
 require "rails_helper"
 
-RSpec.describe "The Track record page" do
+RSpec.describe "The record's page" do
   def proposal(number, **with)
     Proposal.create!({ project: "shop", number:, url: "https://example.com/#{number}", title: "Bump uri", state: "merged", edited: false, tier: 1, size: "patch", by_model: false, opened_at: 3.days.ago, merged_at: 1.day.ago }.merge(with))
+  end
+
+  it "says what the record is for and how much is kept, and is at /record" do
+    proposal(1)
+    JobRecord.start(started_by: "schedule")
+
+    get "/record"
+
+    expect(response.body).to include("Shows what happened.", "Must never change anything on GitHub.", "What is kept", %(href="#{dispatcher_path}"),
+                                     "How its pull requests turned out", ">Record</a>", ">Gate</a>")
+    expect(response.body).to match(%r{>1</td><td[^>]*><a[^>]*>jobs</a>})
   end
 
   it "gives a count for a few and a percentage for more" do

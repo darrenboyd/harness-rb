@@ -12,7 +12,7 @@ Rails.application.routes.draw do
   resources :runs, only: :show
   resources :jobs, only: %i[create show]
   resources :budgets, only: :index
-  resource :track_record, only: :show
+  resource :track_record, only: :show, path: "record" # the record's page
   resources :proposals, only: [] do
     resource :problem, only: %i[create destroy]
   end

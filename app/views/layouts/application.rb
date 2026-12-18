@@ -22,7 +22,8 @@ class Views::Layouts::Application < Views::Base
             nav(class: "flex items-baseline gap-4 text-sm") do
               a(href: root_path, class: "text-base font-semibold") { "Harness" }
               if Current.user
-                { "Work" => work_path, "Budgets" => budgets_path, "Track record" => track_record_path }.each do |name, path|
+                { "Detector" => detector_path, "Dispatcher" => dispatcher_path, "Worker" => worker_path, "Gate" => gate_path, "Record" => track_record_path,
+                  "All work" => work_path, "Budgets" => budgets_path }.each do |name, path|
                   a(href: path, class: "text-muted hover:text-ink") { name }
                 end
               end
