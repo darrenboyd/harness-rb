@@ -25,7 +25,7 @@ gems = names.map do |name|
   end
   abort "refusing: #{name} has no target (#{c["tier_reasons"]&.join("; ")})" unless c["target"]
   abort "refusing: #{name} is tier 3 (#{c["tier_reasons"].join("; ")}); tier 3 is reported, not attempted" if c["tier"] == 3
-  abort "refusing: #{name} has no tier; run control/tier on the detection first" unless c["tier"]
+  abort "refusing: #{name} has no tier; run playbooks/gems/add-tiers on the detection first" unless c["tier"]
   c.slice("key", "name", "installed", "target", "distance", "groups", "tier", "tier_reasons", "advisories", "cooldown_bypass", "held_requirement")
 end
 

@@ -13,7 +13,7 @@
 #      which we narrow further to one repo. It expires after an hour and can't be renewed, only
 #      replaced by repeating step 1.
 #
-#   direnv exec . control/github_app.rb owner/name     # describes a fresh token for that repo; never prints it
+#   direnv exec . gate/github_app.rb owner/name     # describes a fresh token for that repo; never prints it
 
 require "openssl"
 require "json"
@@ -107,7 +107,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   require "time"
-  owner, repo = ARGV.fetch(0) { abort "usage: control/github_app.rb owner/name" }.split("/", 2)
+  owner, repo = ARGV.fetch(0) { abort "usage: gate/github_app.rb owner/name" }.split("/", 2)
   app = GithubApp.new
   about = app.request(:get, "/app", auth: app.jwt)
   token = app.token_for(owner: owner, repo: repo)

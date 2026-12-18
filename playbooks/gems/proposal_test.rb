@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby jobs/gems/proposal_test.rb
+#   ruby playbooks/gems/proposal_test.rb
 
 require "minitest/autorun"
 require_relative "proposal"

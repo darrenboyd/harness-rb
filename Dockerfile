@@ -15,7 +15,7 @@ FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 WORKDIR /rails
 
 # Install base packages. Beyond what Rails needs: git, an SSH client and Python, because the job
-# role runs the harness's scripts (control/, worker/), which clone repos, reach the workers'
+# role runs the harness's scripts (playbooks/, worker/, gate/), which clone repos, reach the workers'
 # Docker daemon over SSH and check an agent's claims.
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y curl libjemalloc2 postgresql-client git openssh-client python3 && \

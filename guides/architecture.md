@@ -126,11 +126,11 @@ spending limit.
 The five parts are general. A **playbook** says how one kind of work is done, by answering one
 question for each of the first four:
 
-| For the | The playbook says | For gem upgrades |
+| For the | The playbook says | In `playbooks/gems/` |
 |---|---|---|
-| Detector | How is this work found? | `jobs/gems/detect.rb` |
+| Detector | How is this work found? | `detect`, `detector.rb` |
 | Dispatcher | How risky is it, what goes first, and what goes together? | `tier.rb`, `decide.rb`, `family.rb` |
-| Worker | How is it tried, and what is a model told if it breaks? | `control/attempt`, `repair_task.rb` |
+| Worker | How is it tried, and what is a model told if it breaks? | `attempt`, `repair`, `repair_task.rb` |
 | Gate | What may this change touch, and what does the pull request say? | `guards.rb`, `proposal.rb` |
 
 Gem upgrades are the only one so far. For a different team, the playbooks are most of what would
@@ -138,14 +138,22 @@ change.
 
 ## Where the code is
 
-The folders are older than this map, and don't match it yet.
-
-| Part | Today |
+| Folder | Holds |
 |---|---|
-| Detector | `control/detect`, `jobs/gems/detect.rb`, `app/models/pull_changes.rb` |
-| Dispatcher | `app/models/gem_job.rb`, `run.rb`, `work_item.rb`, `budget.rb`, `kill_switch.rb`; `jobs/gems/decide.rb` |
-| Worker | `worker/`, `control/attempt`, `control/repair` |
-| Gate | `control/guard`, `control/propose`, `control/github_app.rb`, `control/pulls.rb`; `jobs/gems/guards.rb` |
+| `app/` | The dispatcher and the record: a Rails app, with the pages |
+| `playbooks/gems/` | Everything particular to gem upgrades |
+| `worker/` | What builds, starts and removes containers, and what an agent is told |
+| `gate/` | What holds the GitHub key: reading pull requests and CI, and proposing |
+
+The detector has no folder of its own: what it looks for belongs to a playbook, and noticing a
+merge is a few lines in the app.
+
+| Part | Start reading at |
+|---|---|
+| Detector | `playbooks/gems/detect`, `playbooks/gems/detector.rb`, `app/models/pull_changes.rb` |
+| Dispatcher | `app/models/gem_job.rb`, `run.rb`, `work_item.rb`, `budget.rb`, `kill_switch.rb`; `playbooks/gems/decide.rb` |
+| Worker | `worker/`, `playbooks/gems/attempt`, `playbooks/gems/repair` |
+| Gate | `gate/guard`, `gate/propose`, `gate/github_app.rb`, `gate/pulls.rb`; `playbooks/gems/guards.rb` |
 | Record | `app/views`, `app/models/job_record.rb`, `run_event.rb`, `track_record.rb`; the files under `runs/` |
 
 ## Where the map is simpler than the truth

@@ -3,10 +3,10 @@
 
 # Run the guards over what a run left behind, and write guards.json beside it.
 #
-#   control/guard runs/<id> [attempt|hold|agent]
+#   gate/guard runs/<id> [attempt|hold|agent]
 
 require "json"
-require_relative "../jobs/gems/guards"
+require_relative "../playbooks/gems/guards"
 
 run = ARGV.fetch(0).chomp("/")
 mode = (ARGV[1] || "attempt").to_sym

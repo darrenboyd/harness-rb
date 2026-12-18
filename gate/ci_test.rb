@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby control/ci_test.rb
+#   ruby gate/ci_test.rb
 
 require "minitest/autorun"
 require_relative "github_app"

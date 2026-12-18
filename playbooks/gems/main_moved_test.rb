@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby jobs/gems/main_moved_test.rb
+#   ruby playbooks/gems/main_moved_test.rb
 
 require "minitest/autorun"
 require_relative "main_moved"

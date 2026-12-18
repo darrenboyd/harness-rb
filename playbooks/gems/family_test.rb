@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby jobs/gems/family_test.rb
+#   ruby playbooks/gems/family_test.rb
 
 require "minitest/autorun"
 require_relative "family"

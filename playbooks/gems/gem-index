@@ -3,7 +3,7 @@
 
 # Keep a copy of the RubyGems index up to date, and hand it to a worker container.
 #
-#   control/gem-index <container>     # update the copy, then put it where bundler in the container looks
+#   playbooks/gems/gem-index <container>     # update the copy, then put it where bundler in the container looks
 #
 # Before bundler can answer anything it needs the index's `versions` file: every gem and its
 # versions, about 24 MB. A fresh container has none, so every detection and every attempt
@@ -35,7 +35,7 @@ module GemIndex
 
   module_function
 
-  def path = File.join(ENV.fetch("HARNESS_DATA") { File.expand_path("..", __dir__) }, "cache", "rubygems-versions")
+  def path = File.join(ENV.fetch("HARNESS_DATA") { File.expand_path("../..", __dir__) }, "cache", "rubygems-versions")
 
   # Bring the copy at `path` up to date. `get` makes one request and returns [status, body,
   # sha-256 digest of the whole file as RubyGems has it]. Returns what was done, in words.
@@ -76,7 +76,7 @@ module GemIndex
 end
 
 if $PROGRAM_NAME == __FILE__
-  container = ARGV.fetch(0) { abort "usage: control/gem-index <container>" }
+  container = ARGV.fetch(0) { abort "usage: playbooks/gems/gem-index <container>" }
   path = GemIndex.path
   begin
     warn "gem index: #{GemIndex.update(path)}"

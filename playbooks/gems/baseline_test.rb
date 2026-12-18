@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby jobs/gems/baseline_test.rb
+#   ruby playbooks/gems/baseline_test.rb
 
 require "minitest/autorun"
 require "tmpdir"

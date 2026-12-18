@@ -9,7 +9,7 @@
 # This script is the trusted side. It runs where the harness's credentials are, and does the things
 # the worker must not be able to do: clone the private repo and hold the transcript. The container
 # on the worker machine gets a copy of the code and one API key, and nothing else. The steps it shares with
-# control/attempt are in worker/lib.sh.
+# playbooks/gems/attempt are in worker/lib.sh.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 

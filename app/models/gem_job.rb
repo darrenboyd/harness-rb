@@ -1,7 +1,7 @@
 require "open3"
-require Rails.root.join("control/github_app")
-require Rails.root.join("control/pulls")
-require Rails.root.join("jobs/gems/decide")
+require Rails.root.join("gate/github_app")
+require Rails.root.join("gate/pulls")
+require Rails.root.join("playbooks/gems/decide")
 
 # The gem-upgrade job for one project, start to finish. This is what a schedule runs.
 #
@@ -14,7 +14,7 @@ require Rails.root.join("jobs/gems/decide")
 # attempt an upgrade with no model; if that breaks a check, let an agent repair it; if the
 # record clears it, propose it.
 #
-# The steps themselves are the scripts in control/, each run as a separate process: they are the
+# The steps themselves are scripts (playbooks/gems/ and gate/), each run as a separate process: they are the
 # hands. This class is the part that knows what has been done and what to do next, and it keeps
 # that in the database: every try is a Run, and every piece of work is a WorkItem whose state
 # changes as the work does.
@@ -27,8 +27,8 @@ class GemJob
   BaseBroken = Class.new(StandardError)
 
   # The longest each script may run. Enforced from here, outside the script and outside the container.
-  LIMITS = { "control/detect" => 10.minutes, "control/attempt" => 25.minutes, "control/repair" => 40.minutes, "control/propose" => 5.minutes,
-             "control/cleanup" => 2.minutes }.freeze
+  LIMITS = { "playbooks/gems/detect" => 10.minutes, "playbooks/gems/attempt" => 25.minutes, "playbooks/gems/repair" => 40.minutes, "gate/propose" => 5.minutes,
+             "worker/cleanup" => 2.minutes }.freeze
   LEASE_MARGIN = 2.minutes # a lease outlasts the step it covers, so "expired" can only mean "nobody is running it"
 
   # Run a script from the repo root, outside this app's bundle, for no longer than its limit.
@@ -41,7 +41,7 @@ class GemJob
   end
 
   # Remove what a dead run left on the worker machine.
-  CLEANUP = ->(record) { SHELL.("control/cleanup", record) if record }
+  CLEANUP = ->(record) { SHELL.("worker/cleanup", record) if record }
 
   def initialize(project:, dry: false, push: false, max: 2, repairs: 1, shell: SHELL, cleanup: CLEANUP, pulls: nil, update: nil, close: nil, out: $stdout)
     @settings = project
@@ -70,9 +70,9 @@ class GemJob
     end
 
     # 1. Detect, and record what was found.
-    output, ok, timed_out = @shell.("control/detect", env: @env)
+    output, ok, timed_out = @shell.("playbooks/gems/detect", env: @env)
     @detection_path = output[/^-> (\S+)$/, 1]
-    raise "detection was killed at its time limit of #{LIMITS.fetch("control/detect").to_i / 60} minutes. #{output.lines.last(3).join.strip.presence || "It printed nothing."}" if timed_out
+    raise "detection was killed at its time limit of #{LIMITS.fetch("playbooks/gems/detect").to_i / 60} minutes. #{output.lines.last(3).join.strip.presence || "It printed nothing."}" if timed_out
     raise "detection failed: #{output.strip.presence || "it printed nothing"}" unless ok && @detection_path
     detection = JSON.parse(Rails.root.join(@detection_path).read)
     WorkItem.import_detection(detection)
@@ -181,7 +181,7 @@ class GemJob
     say "", "== #{decision.names.join(" + ")}#{" (refreshing ##{decision.pull})" if refreshing}"
 
     run = Run.start(decision.action.to_s, items, was:, lease: LEASE_MARGIN)
-    output, _, timed_out = step(run, "control/attempt", @detection_path, *decision.names)
+    output, _, timed_out = step(run, "playbooks/gems/attempt", @detection_path, *decision.names)
     say output
     return run.finish("timed_out", detail: output) if timed_out
     outcome = output[/^#{Regexp.escape(run.record)}\s+(\w+)/, 1]
@@ -208,13 +208,13 @@ class GemJob
       attempt = run.record
       run.finish("broke", detail: output)
       run = Run.start("repair", items, was:, lease: LEASE_MARGIN, budget_usd: allowance) # checks again, under a lock
-      output, _, timed_out = step(run, "control/repair", Run.root.join(attempt).to_s)
+      output, _, timed_out = step(run, "playbooks/gems/repair", Run.root.join(attempt).to_s)
       say output
       return run.finish("timed_out", detail: output) if timed_out
       outcome = "repaired"
     end
 
-    output, proposed, timed_out = step(run, "control/propose", run.record_path.to_s, *(refreshing ? [ "--refresh", decision.pull.to_s ] : []), *(@push ? [ "--push" ] : []))
+    output, proposed, timed_out = step(run, "gate/propose", run.record_path.to_s, *(refreshing ? [ "--refresh", decision.pull.to_s ] : []), *(@push ? [ "--push" ] : []))
     say output.lines.grep(/^(title|branch|draft):|^opened |^refreshed |^refusing|^dry run/).join
     return run.finish("timed_out", detail: output) if timed_out
     result = if !proposed then failed || (outcome == "repaired" ? "repair_failed" : "refused")

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Try a gem upgrade the plain way: no model, no API key.
 #
-#   control/attempt <detection.json> <gem> [<gem>...]
-#   control/attempt <detection.json> --lift-hold <gem>     # re-check a Gemfile version hold
+#   playbooks/gems/attempt <detection.json> <gem> [<gem>...]
+#   playbooks/gems/attempt <detection.json> --lift-hold <gem>     # re-check a Gemfile version hold
 #
 # On a fresh clone in a worker container: ask bundler what it would do; if anything would move,
 # run every check, make the change, and run every check again. Four outcomes:
@@ -13,10 +13,10 @@
 #                (unless all that fails is the advisory check, for the very gems being upgraded)
 #   not_moved    bundler wouldn't move the gem at all: nothing to do, found out in seconds
 set -euo pipefail
-source "$(dirname "$0")/../worker/lib.sh"
+source "$(dirname "$0")/../../worker/lib.sh"
 
 detection="$1"; shift
-plan="$(ruby "$harness_root/jobs/gems/attempt_plan.rb" "$detection" "$@")" # validates the gems
+plan="$(ruby "$harness_root/playbooks/gems/attempt_plan.rb" "$detection" "$@")" # validates the gems
 read -r bypass lift names < <(ruby -rjson -e '
   p = JSON.parse(STDIN.read)
   puts [p["cooldown_bypass"] ? "--cooldown=0" : "-", p["lift_hold"] ? "lift" : "-", *p["gems"].map { |g| g["name"] }].join(" ")' <<<"$plan")
@@ -26,7 +26,7 @@ mode=attempt; [ "$lift" = lift ] && mode=hold
 harness_begin a
 echo "$plan" > "$out/plan.json"
 harness_container
-docker cp "$harness_root/jobs/gems/lift_hold.rb" "$container:/home/worker/lift_hold.rb"
+docker cp "$harness_root/playbooks/gems/lift_hold.rb" "$container:/home/worker/lift_hold.rb"
 
 change() { # $1: the bundler command that makes the change
   if [ "$mode" = hold ]; then for name in $names; do in_repo "ruby /home/worker/lift_hold.rb $name"; done; fi
@@ -36,14 +36,14 @@ change() { # $1: the bundler command that makes the change
 # First, in seconds and with nothing installed: would bundler move anything?
 change "bundle lock --conservative $bypass --update $names" > "$out/probe.txt" 2>&1 || true
 harness_collect
-if ! ruby "$harness_root/jobs/gems/planned_moved.rb" "$out"; then
+if ! ruby "$harness_root/playbooks/gems/planned_moved.rb" "$out"; then
   outcome=not_moved
 else
   in_repo "git reset --quiet --hard" # back to the base commit for an honest baseline
   harness_setup
   outcome=clean
   harness_gates before || true
-  if ! ruby "$harness_root/jobs/gems/baseline.rb" "$out" > "$out/baseline.txt"; then
+  if ! ruby "$harness_root/playbooks/gems/baseline.rb" "$out" > "$out/baseline.txt"; then
     outcome=base_broken
     : > "$out/changes.diff"
   else
@@ -54,6 +54,6 @@ else
 fi
 harness_network_log
 
-ruby "$harness_root/jobs/gems/attempt_report.rb" "$out" "$outcome"
+ruby "$harness_root/playbooks/gems/attempt_report.rb" "$out" "$outcome"
 # The checks say the app still works. The guards say the change is the one that was asked for.
-case "$outcome" in clean|broke) "$harness_root/control/guard" "$out" "$mode" || true ;; esac
+case "$outcome" in clean|broke) "$harness_root/gate/guard" "$out" "$mode" || true ;; esac

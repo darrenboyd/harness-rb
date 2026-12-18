@@ -1,7 +1,7 @@
 # One flag that stops the harness: no run starts and nothing is pushed while it is on.
 #
 # It is a file, state/stop, holding the reason. A file because two different programs must obey
-# it: this app, before it starts a run, and control/propose, the script that holds the credential
+# it: this app, before it starts a run, and gate/propose, the script that holds the credential
 # that can push, just before it pushes. Work already running in a container is left to finish;
 # what it produces can't go anywhere.
 #

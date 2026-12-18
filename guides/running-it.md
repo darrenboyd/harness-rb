@@ -28,7 +28,7 @@ The order matters: each step is checked by a later one.
 
 2. **[Create its GitHub App](github-app.md)** and choose the repositories it may work on:
 
-       control/create-github-app
+       gate/create-github-app
 
 3. **[Prepare a worker machine](worker-machine.md).** It ends with `worker/check-machine`,
    which must pass.

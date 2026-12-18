@@ -3,8 +3,8 @@
 
 # Create the harness's own GitHub App, with the permissions it needs and no others.
 #
-#   control/create-github-app                  # owned by your account
-#   control/create-github-app --org acme       # owned by an organization
+#   gate/create-github-app                  # owned by your account
+#   gate/create-github-app --org acme       # owned by an organization
 #   ... --name acme-harness                    # or choose the name on GitHub's page
 #   ... --port 4567                            # to reach it from another machine's browser
 #   ... --key-dir DIR                          # where the key goes (~/.config/harness)
@@ -15,7 +15,7 @@ require_relative "new_app"
 
 options = { key_dir: File.join(Dir.home, ".config/harness") }
 OptionParser.new do |parser|
-  parser.banner = "usage: control/create-github-app [options]"
+  parser.banner = "usage: gate/create-github-app [options]"
   parser.on("--org NAME") { options[:org] = it }
   parser.on("--name NAME") { options[:name] = it }
   parser.on("--port PORT", Integer) { options[:port] = it }

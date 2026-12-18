@@ -1,8 +1,8 @@
 #!/usr/bin/env ruby
-# Run the tests of the trusted scripts in control/, jobs/ and worker/. They are plain Ruby with
+# Run the tests of the trusted scripts in gate/, playbooks/ and worker/. They are plain Ruby with
 # no Rails, as the scripts are, so each file runs by itself.
 root = File.expand_path("..", __dir__)
-tests = Dir[File.join(root, "{control,jobs,worker,release}/**/*_test.rb")].sort
+tests = Dir[File.join(root, "{gate,playbooks,worker,release}/**/*_test.rb")].sort
 abort "no script tests found under #{root}" if tests.empty?
 failed = tests.reject { |test| system("ruby", test) }
 abort "\nfailed: #{failed.map { it.delete_prefix("#{root}/") }.join(", ")}" if failed.any?

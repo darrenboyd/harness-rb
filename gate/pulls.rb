@@ -2,14 +2,14 @@
 
 require "uri"
 require "base64"
-require_relative "../jobs/gems/main_moved"
+require_relative "../playbooks/gems/main_moved"
 
 # The harness's pull requests on a repo, as GitHub has them. GitHub is the only place that knows
 # whether a proposal was merged, closed or left open, so the job's decisions and the work table
 # both start from this one reading.
 #
 # What a pull request is about is read from hidden lines the harness wrote into its body
-# (jobs/gems/proposal.rb and control/propose):
+# (playbooks/gems/proposal.rb and gate/propose):
 #
 #   <!-- harness-key: shop:gem:puma:8.1.3 -->   a piece of work it answers
 #   <!-- harness-move: puma 8.1.3 -->           a gem it moves
@@ -34,7 +34,7 @@ module HarnessPulls
       moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten, **about(pull, body) }
   end
 
-  # What the track record needs (control/track_record.rb): when things happened, and what kind of
+  # What the track record needs (gate/track_record.rb): when things happened, and what kind of
   # change it was, from the line the harness wrote under the title.
   def about(pull, body)
     tier, reasons = body.match(/^\*\*Tier (\d)\*\*: (.*)$/)&.captures
@@ -51,7 +51,7 @@ module HarnessPulls
 
   # Every harness pull request. For each open one: how many commits main has that it lacks, and
   # when it lacks any, whether main already has what it proposes, and whether what main changed
-  # since could affect it (jobs/gems/main_moved.rb). A pull request main has overtaken can be
+  # since could affect it (playbooks/gems/main_moved.rb). A pull request main has overtaken can be
   # closed; one that isn't affected can be brought up to date; one that is has to be redone.
   def fetch(app, owner:, repo:)
     token = app.token_for(owner:, repo:, permissions: { pull_requests: "read", contents: "read" }).value

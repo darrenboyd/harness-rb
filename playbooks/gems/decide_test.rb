@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-#   ruby jobs/gems/decide_test.rb
+#   ruby playbooks/gems/decide_test.rb
 
 require "minitest/autorun"
 require_relative "decide"

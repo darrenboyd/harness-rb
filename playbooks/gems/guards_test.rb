@@ -3,7 +3,7 @@
 # A guard that has never been seen to fail isn't known to work. Each test here hands the guards a
 # change that should be refused and checks that it is.
 #
-#   ruby jobs/gems/guards_test.rb
+#   ruby playbooks/gems/guards_test.rb
 
 require "minitest/autorun"
 require_relative "guards"

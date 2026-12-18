@@ -136,8 +136,8 @@ namespace :harness do
 
   desc "Read the harness's pull requests from GitHub and move work items to match"
   task sync: :environment do
-    require Rails.root.join("control/github_app")
-    require Rails.root.join("control/pulls")
+    require Rails.root.join("gate/github_app")
+    require Rails.root.join("gate/pulls")
     projects.().each do |project|
       pulls = HarnessPulls.fetch(GithubApp.new, owner: project.owner, repo: project.repo)
       puts "#{project.name}: #{pulls.size} harness pull requests, answering #{WorkItem.sync_pulls(project.name, pulls)} pieces of work"
