@@ -16,6 +16,8 @@ RSpec.describe "The dispatcher's page" do
     record = JobRecord.start(started_by: "github")
     turn = record.turn("shop")
     decisions = [ Decide::Decision.new([ { "name" => "pg" } ], :wait, "only 3 harness pull requests may be open at once"),
+                  Decide::Decision.new([ { "name" => "puma" } ], :skip, "already proposed in #7"),
+                  Decide::Decision.new([ { "name" => "json" } ], :held, "held by the 7-day cooldown"),
                   Decide::Decision.new([ { "name" => "phlex" }, { "name" => "phlex-rails" } ], :attempt, "a family, attempted together") ]
     turn.decided(decisions, worked: [])
     record.finish
@@ -25,7 +27,8 @@ RSpec.describe "The dispatcher's page" do
     expect(response.body).to include("attempt (1): Give it to a worker now", "phlex + phlex-rails", "Not reached", "wait (1): Held back by a limit",
                                      "only 3 harness pull requests may be open at once", "started by a change on GitHub", %(href="#{job_path(record)}"))
     expect(response.body).not_to include("an older turn")
-    expect(response.body.index("attempt (1)")).to be < response.body.index("wait (1)")
+    expect(response.body).to include("held (1): Behind, and can&#39;t move yet", "skip (1): Already taken care of")
+    expect(%w[attempt wait held skip].map { response.body.index("#{it} (1)") }).to eq(%w[attempt wait held skip].map { response.body.index("#{it} (1)") }.sort)
   end
 
   it "says when a turn failed, and when a job is running or the harness is stopped" do

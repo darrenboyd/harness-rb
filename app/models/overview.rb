@@ -57,9 +57,9 @@ class Overview
   end
 
   def dispatcher
-    held = latest_job ? latest_job.projects.sum { |turn| turn["decisions"].count { it["action"] == "wait" } } : 0
+    over = latest_job ? latest_job.projects.sum { |turn| turn["decisions"].count { it["action"] == "wait" } } : 0
     self.class.part(:dispatcher,
-             facts: [ "#{WorkItem.where(state: "queued").count} waiting for a turn", "#{held} held back last turn" ],
+             facts: [ "#{WorkItem.where(state: "queued").count} waiting for a turn", "#{over} over a limit last turn" ],
              seen: "last turn", at: latest_job&.started_at)
   end
 

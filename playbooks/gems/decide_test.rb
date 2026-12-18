@@ -70,7 +70,7 @@ class DecideTest < Minitest::Test
 
   def test_a_gem_bundler_would_not_move_is_asked_about_again_only_after_a_week
     tried = ->(at) { { "shop:gem:marcel:1.0.1" => [{ "outcome" => "not_moved", "at" => at, "run" => "a1" }] } }
-    assert_equal :skip, decide([candidate("marcel")], ledger: tried.("2026-12-05T12:00:00Z"))["marcel"].first
+    assert_equal :held, decide([candidate("marcel")], ledger: tried.("2026-12-05T12:00:00Z"))["marcel"].first
     assert_equal :attempt, decide([candidate("marcel")], ledger: tried.("2026-11-28T12:00:00Z"))["marcel"].first
   end
 
@@ -104,7 +104,7 @@ class DecideTest < Minitest::Test
   end
 
   def test_held_and_tier_three_are_never_attempted
-    assert_equal :skip, decide([candidate("prism", nil)])["prism"].first
+    assert_equal :held, decide([candidate("prism", nil)])["prism"].first
     assert_equal :report, decide([candidate("rails", "8.1.5", tier: 3)])["rails"].first
   end
 
@@ -136,7 +136,7 @@ class DecideTest < Minitest::Test
   def test_what_cannot_be_attempted_stays_out_of_its_family
     ledger = { "shop:gem:rspec-core:1.0.1" => [{ "outcome" => "broke", "at" => "2026-12-05T12:00:00Z", "run" => "a1", "gems" => 1 }] }
     result = decide([family("rspec-core"), family("rspec-mocks"), family("rspec-support"), candidate("rspec-rails", nil)], ledger: ledger)
-    assert_equal({ "rspec-mocks+rspec-support" => :attempt, "rspec-core" => :parked, "rspec-rails" => :skip }, result.transform_values(&:first))
+    assert_equal({ "rspec-mocks+rspec-support" => :attempt, "rspec-core" => :parked, "rspec-rails" => :held }, result.transform_values(&:first))
   end
 
   def test_a_family_that_could_not_be_done_together_is_tried_one_at_a_time_once

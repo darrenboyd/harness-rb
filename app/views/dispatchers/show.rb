@@ -15,7 +15,8 @@ class Views::Dispatchers::Show < Views::Base
     "wait" => "Held back by a limit, for a later turn",
     "parked" => "Left for a person: a run tried it and failed",
     "report" => "Only reported: a person should do it",
-    "skip" => "Nothing to do now"
+    "held" => "Behind, and can't move yet",
+    "skip" => "Already taken care of"
   }.freeze
 
   def initialize(turns:, limits:, job: nil, stopped: nil, jobs: [])
