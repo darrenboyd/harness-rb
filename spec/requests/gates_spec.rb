@@ -22,11 +22,14 @@ RSpec.describe "The gate's page" do
     refused = Run.start("attempt", [ item("rack") ], lease: 10.minutes)
     refused.finish("refused")
     Run.start("attempt", [ item("json") ], lease: 10.minutes).finish("not_moved")
+    Run.start("attempt", [ item("uri") ], lease: 10.minutes).finish("proposed") # pushed, by a run that didn't note the commit
 
     get gate_path
 
     expect(response.body).to include("Let through: a pull request was opened", "Refused: nothing was pushed", "tier 2 1", "CI failed: it disagreed with the gate",
                                      "shop #7", "nothing pushed", %(href="#{run_path(refused)}"), "rack 1.0.0 → 1.0.1")
+    expect(response.body).to include("Not known: the run didn&#39;t note which commit it pushed", "CI not known")
+    expect(response.body.scan("nothing pushed").size).to eq(1)
     expect(response.body).not_to include("json 1.0.0")
   end
 

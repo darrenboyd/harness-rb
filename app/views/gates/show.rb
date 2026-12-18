@@ -30,8 +30,8 @@ class Views::Gates::Show < Views::Base
     nil => "Not read yet"
   }.freeze
 
-  def initialize(verdicts:, tiers:, ci:, pulls:, runs:)
-    @verdicts, @tiers, @ci, @pulls, @runs = verdicts, tiers, ci, pulls, runs
+  def initialize(verdicts:, tiers:, ci:, pulls:, runs:, untraced: 0)
+    @verdicts, @tiers, @ci, @pulls, @runs, @untraced = verdicts, tiers, ci, pulls, runs, untraced
   end
 
   def view_template
@@ -72,10 +72,13 @@ class Views::Gates::Show < Views::Base
   def ci
     h2(class: HEADING) { "Did GitHub's CI agree?" }
     p(class: "mb-2 max-w-3xl text-sm text-muted") { "The gate's checks are what the harness saw. CI on the pull request is the evidence that counts, and it is read back for everything pushed." }
-    return p(class: "mb-8 text-sm text-muted") { "Nothing has been pushed yet." } if @ci.empty?
+    return p(class: "mb-8 text-sm text-muted") { "Nothing has been pushed yet." } if @ci.empty? && @untraced.zero?
 
     table(class: "#{TABLE} mb-8 max-w-3xl") do
-      tbody { CI.each { |state, means| counted(nil, means, @ci[state], alert: state == "failed") if @ci[state] } }
+      tbody do
+        CI.each { |state, means| counted(nil, means, @ci[state], alert: state == "failed") if @ci[state] }
+        counted(nil, "Not known: the run didn't note which commit it pushed, so its CI can't be read back", @untraced) if @untraced.positive?
+      end
     end
   end
 
@@ -108,6 +111,13 @@ class Views::Gates::Show < Views::Base
     end
   end
 
+  def ci_of(run)
+    return "nothing pushed" unless GatesController::PUSHED.include?(run.outcome)
+    return "CI not known" unless run.pushed_commit
+
+    run.ci_state ? "CI #{run.ci_state.tr("_", " ")}" : "CI not read yet"
+  end
+
   def recent
     h2(class: HEADING) { "Latest verdicts" }
     return p(class: "text-sm text-muted") { "None yet." } if @runs.empty?
@@ -121,7 +131,7 @@ class Views::Gates::Show < Views::Base
             td(class: "#{CELL} font-medium") { run.work_items.map(&:title).join(", ") }
             td(class: "#{CELL} w-16 text-muted") { run.tier ? "tier #{run.tier}" : "" }
             td(class: "#{CELL} w-32 #{GatesController::REFUSED.include?(run.outcome) ? "font-medium text-alert-ink" : "text-muted"}") { run.outcome.tr("_", " ") }
-            td(class: "#{CELL} w-40 #{run.ci_disagrees? ? "font-medium text-alert-ink" : "text-muted"}") { run.pushed_commit ? (run.ci_state ? "CI #{run.ci_state.tr("_", " ")}" : "CI not read yet") : "nothing pushed" }
+            td(class: "#{CELL} w-40 #{run.ci_disagrees? ? "font-medium text-alert-ink" : "text-muted"}") { ci_of(run) }
           end
         end
       end
