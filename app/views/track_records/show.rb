@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# How the harness's pull requests turned out: the two rates, then each pull request behind them.
+# The record's page: what is kept, then how the harness's pull requests turned out: the two rates,
+# and each pull request behind them.
 class Views::TrackRecords::Show < Views::Base
   include Phlex::Rails::Helpers::ButtonTo
   include Phlex::Rails::Helpers::FormAuthenticityToken
@@ -9,12 +10,17 @@ class Views::TrackRecords::Show < Views::Base
   TABLE = "mb-6 w-full border-collapse overflow-hidden rounded-lg border border-line bg-surface text-sm"
   MIN = 10 # fewer than this and a percentage says more than is known
 
-  def initialize(proposals:, notice: nil, alert: nil)
-    @proposals, @notice, @alert = proposals, notice, alert
+  def initialize(proposals:, kept: {}, notice: nil, alert: nil)
+    @proposals, @kept, @notice, @alert = proposals, kept, notice, alert
   end
 
   def view_template
-    page_header("Track record") { a(href: work_path, class: "underline") { "all work" } }
+    render Components::PartIntro.new(:record) do
+      plain "Every part writes down what it did as it goes, and these pages read it back. Later the record adds what GitHub's CI said, and whether each pull request was merged, edited or undone. " \
+            "That last part answers the question that matters: has this kind of work earned less supervision?"
+    end
+    kept
+    h2(class: "mb-2 text-sm font-semibold") { "How its pull requests turned out" }
     p(class: "mb-6 rounded-lg bg-notice px-3 py-2 text-sm text-notice-ink") { @notice } if @notice
     p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
     return p(class: "text-muted") { "Nothing read yet. It is read every hour, or by bin/rails harness:track." } if @proposals.empty?
@@ -25,6 +31,26 @@ class Views::TrackRecords::Show < Views::Base
   end
 
   private
+
+  def kept
+    h2(class: "mb-2 text-sm font-semibold") { "What is kept" }
+    table(class: "#{TABLE} max-w-3xl") do
+      tbody do
+        kept_row(@kept[:jobs], "jobs", dispatcher_path, "what started each, and what was decided for every finding and why, including the decision to do nothing")
+        kept_row(@kept[:runs], "runs", worker_path, "the plan, the diff, the checks before and after, what a model did and cost, and which version of the rules it ran under")
+        kept_row(@kept[:events], "events", nil, "each step of each run, in order, with what a model did in between")
+        kept_row(@kept[:pulls], "pull requests", nil, "what became of each: below")
+      end
+    end
+  end
+
+  def kept_row(count, name, path, holds)
+    tr(class: "border-b border-line last:border-b-0") do
+      td(class: "#{CELL} w-16 text-right font-medium") { count.to_i.to_s }
+      td(class: "#{CELL} w-32 font-medium") { path ? a(href: path, class: "text-active-ink underline") { name } : plain(name) }
+      td(class: "#{CELL} text-muted") { holds }
+    end
+  end
 
   def rates
     table(class: TABLE) do
