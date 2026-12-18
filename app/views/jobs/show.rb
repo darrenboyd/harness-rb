@@ -8,7 +8,7 @@ class Views::Jobs::Show < Views::Base
 
   def view_template
     page_header("Job of #{@job.started_at.to_fs(:long)}") do
-      a(href: root_path, class: "underline") { "all work" }
+      a(href: work_path, class: "underline") { "all work" }
     end
     facts
     p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @job.problem } if @job.problem

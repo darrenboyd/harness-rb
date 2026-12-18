@@ -3,7 +3,8 @@ Rails.application.routes.draw do
 
   resource :session, only: %i[new create destroy]
 
-  root "work_items#index"
+  root "home#show"
+  get "work" => "work_items#index", as: :work
   resources :runs, only: :show
   resources :jobs, only: %i[create show]
   resources :budgets, only: :index

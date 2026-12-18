@@ -32,7 +32,7 @@ RSpec.describe "A run's trace" do
 
     expect(response.body).to include("Failed on abc1234", "The worker&#39;s checks passed and GitHub&#39;s didn&#39;t.", 'href="https://ci.example.com/1"', "odd: success")
     expect(response.body).not_to include("javascript:")
-    get root_path
+    get work_path
     expect(response.body).to include("CI failed")
   end
 

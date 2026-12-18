@@ -37,7 +37,7 @@ RSpec.describe "The Track record page" do
     expect(response).to redirect_to(new_session_path)
   end
 
-  it "says when nothing has been read, and is linked from the Work page" do
+  it "says when nothing has been read, and is linked from every page" do
     get track_record_path
     expect(response.body).to include("Nothing read yet")
     get root_path

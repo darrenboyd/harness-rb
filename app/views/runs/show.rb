@@ -10,7 +10,7 @@ class Views::Runs::Show < Views::Base
 
   def view_template
     page_header("#{@run.kind.capitalize} #{@run.record}") do
-      a(href: root_path, class: "underline") { "all work" }
+      a(href: work_path, class: "underline") { "all work" }
     end
     facts
     timeline

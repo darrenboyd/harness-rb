@@ -14,7 +14,7 @@ class Views::TrackRecords::Show < Views::Base
   end
 
   def view_template
-    page_header("Track record") { a(href: root_path, class: "underline") { "all work" } }
+    page_header("Track record") { a(href: work_path, class: "underline") { "all work" } }
     p(class: "mb-6 rounded-lg bg-notice px-3 py-2 text-sm text-notice-ink") { @notice } if @notice
     p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
     return p(class: "text-muted") { "Nothing read yet. It is read every hour, or by bin/rails harness:track." } if @proposals.empty?

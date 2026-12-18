@@ -1,4 +1,4 @@
-# What one job did: one pass over the projects, started by the schedule, the Work page or a command.
+# What one job did: one pass over the projects, started by the schedule, the home page or a command.
 #
 # A run records one piece of work. A job may make no runs at all (nothing could move, everything
 # was waiting, detection failed), and what it decided and why would then be nowhere but a log.
@@ -8,7 +8,7 @@
 # It is written as the job goes, so a job in progress can be read, and a job whose process was
 # stopped leaves a record that never finishes.
 class JobRecord < ApplicationRecord
-  STARTED_BY = { "schedule" => "the schedule", "page" => "the Work page", "command" => "a command", "github" => "a change on GitHub" }.freeze
+  STARTED_BY = { "schedule" => "the schedule", "page" => "the home page", "command" => "a command", "github" => "a change on GitHub" }.freeze
   # Longer than any one step may take with nothing said: an unfinished record this quiet is not running.
   QUIET_LIMIT = GemJob::LIMITS.values.max + GemJob::LEASE_MARGIN
   MAX_LINES = 500 # of one project's turn
@@ -28,7 +28,7 @@ class JobRecord < ApplicationRecord
     Time.zone.parse(record.projects.find { it["name"] == project }.fetch("started_at"))
   end
 
-  # "the Work page (dana@example.com)"
+  # "the home page (dana@example.com)"
   def started = "#{STARTED_BY.fetch(started_by)}#{" (#{started_by_person})" if started_by_person}"
 
   def finish(problem: nil) = update!(finished_at: Time.current, problem:)

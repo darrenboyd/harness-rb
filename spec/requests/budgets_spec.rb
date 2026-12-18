@@ -22,9 +22,9 @@ RSpec.describe "The Budgets page" do
     expect(response.body).to include("$2.28 of $10.00", "$0.0400", "$2.0000", "1 spent all they were allowed", "$4.00 for one run: 2 times the dearest, rounded up.")
   end
 
-  it "is linked from the Work page" do
+  it "is linked from every page, and the home page says what is committed" do
     get root_path
 
-    expect(response.body).to include(budgets_path, "$0.00 of $25.00 committed this month")
+    expect(response.body).to include(budgets_path, "$0.00 of $25.00 this month")
   end
 end
