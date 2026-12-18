@@ -8,7 +8,20 @@ class Overview
   # One open pull request waiting to be read, and the work it answers.
   Pull = Data.define(:project, :number, :url, :titles, :tier, :ci)
 
+  # What each part is for, and the one thing it must never do. The pages about a part say the same.
+  PARTS = {
+    detector: [ "Detector", "Finds work", "decide what happens to it" ],
+    dispatcher: [ "Dispatcher", "Decides what happens next", "do the work itself" ],
+    worker: [ "Worker", "Does the work in a sealed container", "hold a key that can push" ],
+    gate: [ "Gate", "Checks the result and opens the pull request", "take the worker's word" ],
+    record: [ "Record", "Shows what happened", "change anything on GitHub" ]
+  }.freeze
   WEEK = 7.days
+
+  def self.part(key, facts: [], seen: nil, at: nil)
+    name, does, never = PARTS.fetch(key)
+    Part.new(key:, name:, does:, never:, facts:, seen:, at:)
+  end
 
   def initialize(now: Time.current)
     @now = now
@@ -38,14 +51,14 @@ class Overview
   def needing_a_person = @needing_a_person ||= WorkItem.where(state: "needs_human").includes(:runs).order(:project, :key).to_a
 
   def detector
-    Part.new(key: :detector, name: "Detector", does: "Finds work", never: "decide what happens to it",
+    self.class.part(:detector,
              facts: [ count(WorkItem.open.count, "piece") + " of work open", "in " + count(Project.count, "project") ],
              seen: "looked", at: WorkItem.maximum(:last_seen_at))
   end
 
   def dispatcher
     held = latest_job ? latest_job.projects.sum { |turn| turn["decisions"].count { it["action"] == "wait" } } : 0
-    Part.new(key: :dispatcher, name: "Dispatcher", does: "Decides what happens next", never: "do the work itself",
+    self.class.part(:dispatcher,
              facts: [ "#{WorkItem.where(state: "queued").count} waiting for a turn", "#{held} held back last turn" ],
              seen: "last turn", at: latest_job&.started_at)
   end
@@ -53,7 +66,7 @@ class Overview
   def worker
     live = Run.live.order(:id).last
     runs = Run.finished
-    Part.new(key: :worker, name: "Worker", does: "Does the work in a sealed container", never: "hold a key that can push",
+    self.class.part(:worker,
              facts: [ live ? "running: #{live.kind} on #{live.project}" : "idle",
                       "#{runs.where(kind: "repair").count} of #{count(runs.count, "run")} used a model",
                       format("$%.2f of $%.2f this month", Budget.committed(now: @now), Budget.total) ],
@@ -63,7 +76,7 @@ class Overview
   def gate
     lately = Run.finished.where(finished_at: (@now - WEEK)..)
     opened = Run.finished.where(outcome: %w[proposed refreshed])
-    Part.new(key: :gate, name: "Gate", does: "Checks the result and opens the pull request", never: "take the worker's word",
+    self.class.part(:gate,
              facts: [ count(pulls.size, "pull request") + " open",
                       "#{lately.merge(opened).count} passed, #{lately.where(outcome: "refused").count} refused in 7 days" ],
              seen: "last pushed", at: opened.maximum(:finished_at))
@@ -71,7 +84,7 @@ class Overview
 
   def record
     row = TrackRecord.row("all", Proposal.all.to_a)
-    Part.new(key: :record, name: "Record", does: "Shows what happened", never: "change anything on GitHub",
+    self.class.part(:record,
              facts: [ "#{row.unchanged} of #{row.decided_known} merged unchanged", "#{row.problems} of #{row.merged} caused a problem" ],
              seen: "last merge", at: Proposal.maximum(:merged_at))
   end
