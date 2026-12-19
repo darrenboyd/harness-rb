@@ -14,6 +14,7 @@ class Story
     "close" => "closed its pull request", "wait" => "kept it back for a later turn", "parked" => "left it for a person",
     "report" => "reported it to a person", "held" => "found it couldn't move yet", "skip" => "left it alone"
   }.freeze
+  IDLE = %w[wait parked report held skip].freeze # decisions to do nothing: told once however many turns repeat them
   OPENED = { "proposed" => "let it through and opened", "refreshed" => "let it through again and replaced" }.freeze
   REFUSED = { "refused" => "refused it: nothing was pushed", "repair_failed" => "refused the repair: nothing was pushed" }.freeze
 
@@ -40,18 +41,20 @@ class Story
     proposal&.merged_at || proposal&.closed_at || @item.updated_at
   end
 
-  # What the dispatcher decided about it, turn by turn. The same decision for the same reason at
-  # turn after turn is one entry.
+  # What the dispatcher decided about it, turn by turn. The same decision to do nothing, for the
+  # same reason, at turn after turn is one entry. The job that found it began before it was
+  # found, so jobs count from when they ended, not when they began.
   def decisions
-    jobs = JobRecord.where(dry: false, started_at: @item.created_at..(over_at || Time.current)).where("projects @> ?", [ { name: @item.project } ].to_json).order(:started_at, :id)
+    jobs = JobRecord.where(dry: false, started_at: ..(over_at || Time.current)).where("COALESCE(finished_at, updated_at) >= ?", @item.created_at)
+                    .where("projects @> ?", [ { name: @item.project } ].to_json).order(:started_at, :id)
     jobs.each_with_object([]) do |job, told|
       turn = job.projects.find { it["name"] == @item.project }
       decision = turn["decisions"].find { it["gems"].include?(name) } or next
-      at = Time.zone.parse(turn["started_at"])
+      at = [ Time.zone.parse(turn["started_at"]), @item.created_at ].max # decided after it was found, in the turn that found it
       what = DECIDED.fetch(decision["action"], decision["action"])
       what += ", with #{(decision["gems"] - [ name ]).join(", ")}" if decision["gems"].many? && %w[attempt refresh update].include?(decision["action"])
       last = told.last
-      if last && last.what == what && last.why == decision["reason"]
+      if last && IDLE.include?(decision["action"]) && last.what == what && last.why == decision["reason"]
         told[-1] = last.with(times: last.times + 1, until_at: at)
       else
         told << entry(at, :dispatcher, what, why: decision["reason"], job:)
