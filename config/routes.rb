@@ -16,6 +16,7 @@ Rails.application.routes.draw do
   resources :proposals, only: [] do
     resource :problem, only: %i[create destroy]
   end
+  resources :work_items, only: :show, path: "work"
   resources :work_items, only: [] do
     post :retry, on: :member
   end
