@@ -52,7 +52,7 @@ class Views::Home::Show < Views::Base
   def parked(item)
     li(class: "flex flex-wrap items-baseline gap-x-3 px-3 py-2") do
       span(class: "text-muted") { "Parked" }
-      span(class: "font-medium") { "#{item.project}: #{item.title}" }
+      a(href: work_item_path(item), class: "font-medium underline") { "#{item.project}: #{item.title}" }
       span(class: "text-muted") { item.reason }
       button_to "Try again", retry_work_item_path(item), class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink"
     end

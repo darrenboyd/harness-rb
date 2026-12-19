@@ -50,7 +50,7 @@ class Views::Detectors::Show < Views::Base
     facts = item.facts
     tr(class: "border-b border-line align-top last:border-b-0") do
       td(class: "#{CELL} font-medium") do
-        plain item.title
+        a(href: work_item_path(item), class: "underline") { item.title }
         Array(facts["advisories"]).each { |advisory| div(class: "font-normal text-alert-ink") { "#{advisory["id"]}: #{advisory["title"]}" } }
         div(class: "font-normal text-muted") { "moves with #{(facts["family"].split("+") - [ facts["name"] ]).join(", ")}" } if facts["family"]
       end

@@ -4,6 +4,12 @@ class WorkItemsController < ApplicationController
     render Views::WorkItems::Index.new(work_items:, last_detected_at: WorkItem.maximum(:last_seen_at), notice:, alert:)
   end
 
+  # One piece of work's story, from found to finished.
+  def show
+    item = WorkItem.includes(:runs).find(params[:id])
+    render Views::WorkItems::Show.new(item:, story: Story.new(item))
+  end
+
   # A person asks for parked work to be tried again. This only records the request: the next job
   # decides what to do with it. Nothing but the item's id is taken from the request.
   def retry

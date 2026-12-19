@@ -70,7 +70,7 @@ class Views::WorkItems::Index < Views::Base
   def row(item)
     tr(class: "border-b border-line last:border-b-0") do
       td(class: "w-16 px-3 py-2 text-muted") { item.project }
-      td(class: "px-3 py-2 font-medium") { item.title }
+      td(class: "px-3 py-2 font-medium") { a(href: work_item_path(item), class: "underline") { item.title } }
       td(class: "w-16 px-3 py-2 text-muted") { item.tier ? "tier #{item.tier}" : "" }
       td(class: "px-3 py-2 text-muted") do
         plain item.reason
