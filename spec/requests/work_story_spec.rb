@@ -40,6 +40,19 @@ RSpec.describe "The page for one piece of work" do
     expect(body.scan("kept it back for a later turn").size).to eq(1)
   end
 
+  it "includes the decision of the job that found it, and tells each decision to do the work" do
+    finding = job(2.hours.ago, :report, "tier 3: on this project's sensitive list")
+    finding.update!(finished_at: 1.hour.ago)
+    item.update!(created_at: 90.minutes.ago)
+    2.times { job((30 - it).minutes.ago, :attempt, "patch, runtime") }
+
+    get work_item_path(item)
+
+    expect(response.body).to include("reported it to a person")
+    expect(response.body.index("found it")).to be < response.body.index("reported it to a person")
+    expect(response.body.scan("chose it for a worker").size).to eq(2)
+  end
+
   it "says when the gate refused it and a person asked for another try, and is linked from the work table" do
     run = Run.start("attempt", [ item ], lease: 10.minutes)
     run.finish("refused", detail: "refusing to propose: the guards failed\nmore")
