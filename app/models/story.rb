@@ -53,6 +53,7 @@ class Story
       at = [ Time.zone.parse(turn["started_at"]), @item.created_at ].max # decided after it was found, in the turn that found it
       what = DECIDED.fetch(decision["action"], decision["action"])
       what += ", with #{(decision["gems"] - [ name ]).join(", ")}" if decision["gems"].many? && %w[attempt refresh update].include?(decision["action"])
+      what += ", but the job stopped before reaching it" if decision["reached"] == false
       last = told.last
       if last && IDLE.include?(decision["action"]) && last.what == what && last.why == decision["reason"]
         told[-1] = last.with(times: last.times + 1, until_at: at)
