@@ -45,12 +45,15 @@ RSpec.describe "The page for one piece of work" do
     finding.update!(finished_at: 1.hour.ago)
     item.update!(created_at: 90.minutes.ago)
     2.times { job((30 - it).minutes.ago, :attempt, "patch, runtime") }
+    unreached = JobRecord.start(started_by: "schedule", now: 10.minutes.ago)
+    unreached.turn("shop").decided([ Decide::Decision.new([ { "name" => "puma" } ], :attempt, "patch, runtime") ], worked: [])
 
     get work_item_path(item)
 
     expect(response.body).to include("reported it to a person")
     expect(response.body.index("found it")).to be < response.body.index("reported it to a person")
-    expect(response.body.scan("chose it for a worker").size).to eq(2)
+    expect(response.body.scan("chose it for a worker").size).to eq(3)
+    expect(response.body.scan("chose it for a worker, but the job stopped before reaching it").size).to eq(1)
   end
 
   it "says when the gate refused it and a person asked for another try, and is linked from the work table" do
