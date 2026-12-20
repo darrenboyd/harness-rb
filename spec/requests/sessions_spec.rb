@@ -10,10 +10,10 @@ RSpec.describe "Signing in" do
   context "when nobody is signed in", :signed_out do
     before { User.create!(email_address: "dana@example.com", password:) }
 
-    it "shows no page, and sends a reader to sign in and then back to what they asked for" do
+    it "shows no private page, and sends a reader to sign in and then back to what they asked for" do
       run = Run.create!(record: "a20261214-000000", project: "shop", kind: "attempt", state: "finished", outcome: "proposed", started_at: Time.current, lease_expires_at: Time.current)
 
-      [ root_path, budgets_path, run_path(run) ].each do |path|
+      [ budgets_path, run_path(run) ].each do |path|
         get path
         expect(response).to redirect_to(new_session_path)
       end
@@ -42,7 +42,7 @@ RSpec.describe "Signing in" do
       sign_in("nobody@example.com")
 
       expect(flash[:alert]).to eq(wrong).and include("don't match")
-      get root_path
+      get budgets_path
       expect(response).to redirect_to(new_session_path)
     end
 
@@ -69,24 +69,24 @@ RSpec.describe "Signing in" do
     expect(Session.count).to eq(0)
 
     cookies[:session_id] = cookie
-    get root_path
+    get budgets_path
     expect(response).to redirect_to(new_session_path)
   end
 
   it "is signed out everywhere when the account gets a new password or is removed" do
     _, new_password = User.issue("dana@example.com")
-    get root_path
+    get budgets_path
     expect(response).to redirect_to(new_session_path)
 
     sign_in(with: new_password)
     User.sole.destroy!
-    get root_path
+    get budgets_path
     expect(response).to redirect_to(new_session_path)
   end
 
   it "doesn't count a sign-in older than thirty days" do
     Session.update_all(created_at: 31.days.ago)
-    get root_path
+    get budgets_path
     expect(response).to redirect_to(new_session_path)
   end
 

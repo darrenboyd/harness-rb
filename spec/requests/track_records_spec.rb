@@ -43,9 +43,12 @@ RSpec.describe "The record's page" do
     expect(response).to have_http_status(:not_found)
   end
 
-  it "needs a signed-in person", :signed_out do
-    get track_record_path
+  it "takes a problem only from a signed-in person", :signed_out do
+    merged = proposal(1)
+    post proposal_problem_path(merged), params: { problem: "Broke uploads" }
+
     expect(response).to redirect_to(new_session_path)
+    expect(merged.reload.problem?).to be(false)
   end
 
   it "says when nothing has been read, and is linked from every page" do

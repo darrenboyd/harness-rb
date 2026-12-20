@@ -41,6 +41,9 @@ class WorkItem < ApplicationRecord
     end
   end
 
+  # Why it is where it is, for a visitor: without the name of whoever asked for another try.
+  def public_reason = retries.filter_map { it["by"] }.uniq.reduce(reason.to_s) { |text, by| text.gsub(by, "a person") }
+
   # What a pull request's fate means for the work it answers.
   PULL_STATES = { "open" => "in_review", "merged" => "merged", "closed" => "abandoned" }.freeze
   PULL_RANK = %w[merged open closed].freeze # when one piece of work has had several pull requests, the one that counts

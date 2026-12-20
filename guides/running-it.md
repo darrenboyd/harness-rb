@@ -65,6 +65,17 @@ To have it run every day by itself, [deploy it](deploying.md).
 | See and change limits | The Budgets page; `bin/rails harness:budget PROJECT=shop RUN=0.50 MONTH=5` |
 | Check every project again | `bin/rails harness:projects` |
 | Stop working on a project | `bin/rails harness:unenrol PROJECT=shop` |
+| Choose what visitors see a project called | `bin/rails harness:public_name PROJECT=shop NAME="the shop"` |
 | Remove it from the worker machine | `worker/remove`, then ["Removing it"](worker-machine.md#removing-it) |
 
 Every command is listed by `bin/rails -T harness`.
+
+## Who can read the pages
+
+Anyone who can reach the pages can read the map, the five parts' pages, the work table and each
+piece of work's story, without signing in. A visitor is shown a project's public name and never
+its own, no link to GitHub, no button, and nothing a person typed or a tool printed. The pages for
+a run, a job and the budgets need a person to sign in, and so does anything that changes anything.
+
+A page is private until its controller says `open_to_visitors`, and `spec/requests/visitors_spec.rb`
+fails if a page answers a visitor without being listed there, or shows one a real name.

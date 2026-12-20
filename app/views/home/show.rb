@@ -16,7 +16,7 @@ class Views::Home::Show < Views::Base
     p(class: "mb-6 rounded-lg bg-notice px-3 py-2 text-sm text-notice-ink") { @notice } if @notice
     p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
     if @stopped
-      p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "Stopped: #{@stopped}. No run will start and nothing will be pushed until bin/rails harness:resume." }
+      p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "Stopped#{": #{@stopped}" unless visitor?}. No run will start and nothing will be pushed until bin/rails harness:resume." }
     end
 
     needs_you
@@ -42,7 +42,7 @@ class Views::Home::Show < Views::Base
   def pull(pull)
     li(class: "flex flex-wrap items-baseline gap-x-3 px-3 py-2") do
       span(class: "text-muted") { "Read" }
-      a(href: pull.url, class: "font-medium text-active-ink underline") { "#{pull.project} ##{pull.number}" }
+      private_link(pull.url, "font-medium text-active-ink underline") { "#{project_name(pull.project)} ##{pull.number}" }
       span(class: "font-medium") { pull.titles.join(", ") }
       span(class: "font-medium text-alert-ink") { "fixes an advisory" } if pull.advisory
       span(class: "text-muted") { [ ("tier #{pull.tier}" if pull.tier), ("CI #{pull.ci.tr("_", " ")}" if pull.ci) ].compact.join(" · ") }
@@ -52,9 +52,9 @@ class Views::Home::Show < Views::Base
   def parked(item)
     li(class: "flex flex-wrap items-baseline gap-x-3 px-3 py-2") do
       span(class: "text-muted") { "Parked" }
-      a(href: work_item_path(item), class: "font-medium underline") { "#{item.project}: #{item.title}" }
-      span(class: "text-muted") { item.reason }
-      button_to "Try again", retry_work_item_path(item), class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink"
+      a(href: work_item_path(item), class: "font-medium underline") { "#{project_name(item.project)}: #{item.title}" }
+      span(class: "text-muted") { visitor? ? item.public_reason : item.reason }
+      button_to "Try again", retry_work_item_path(item), class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink" unless visitor?
     end
   end
 
@@ -100,7 +100,7 @@ class Views::Home::Show < Views::Base
         plain "gem job #{state} "
         timestamp(since)
       end
-    elsif !@stopped
+    elsif !@stopped && !visitor?
       button_to "Run the gem job", jobs_path, class: "cursor-pointer rounded-md bg-ink px-3 py-1 font-medium text-surface"
     end
   end

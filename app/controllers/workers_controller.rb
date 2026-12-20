@@ -3,6 +3,8 @@
 class WorkersController < ApplicationController
   RECENT = 25
 
+  open_to_visitors :show
+
   def show
     finished = Run.finished
     render Views::Workers::Show.new(

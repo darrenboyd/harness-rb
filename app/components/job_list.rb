@@ -7,14 +7,15 @@ class Components::JobList < Components::Base
   # One line for a project's turn: what went wrong, or how many candidates got each decision
   # (work the job decided on and never reached is counted apart), or failing both the last
   # thing said (why there was nothing to decide).
-  def self.summary(turn)
-    return "failed: #{turn["error"].lines.first.to_s.strip}" if turn["error"]
+  # A visitor isn't told what went wrong or what was said: both can name the project's files.
+  def self.summary(turn, visitor: false)
+    return "failed#{": #{turn["error"].lines.first.to_s.strip}" unless visitor}" if turn["error"]
 
     counts = turn["decisions"].map { [ it["action"], it["reached"] == false ] }.tally
     return counts.sort_by { |(action, unreached), _| [ ORDER.index(action) || ORDER.size, unreached ? 1 : 0 ] }
                  .map { |(action, unreached), n| "#{n} #{action}#{" not reached" if unreached}" }.join(", ") if counts.any?
 
-    turn["lines"].reverse.find(&:present?) || "nothing said"
+    visitor ? "nothing to decide" : turn["lines"].reverse.find(&:present?) || "nothing said"
   end
 
   def initialize(jobs)
@@ -34,15 +35,15 @@ class Components::JobList < Components::Base
 
   def row(job)
     tr(class: "border-b border-line align-top last:border-b-0") do
-      td(class: "w-40 px-3 py-2") { a(href: job_path(job), class: "font-medium text-active-ink underline") { timestamp(job.started_at) } }
-      td(class: "w-44 px-3 py-2 text-muted") { "started by #{job.started}#{", dry" if job.dry}" }
+      td(class: "w-40 px-3 py-2") { private_link(job_path(job), "font-medium text-active-ink underline") { timestamp(job.started_at) } }
+      td(class: "w-44 px-3 py-2 text-muted") { "started by #{job.started(person: !visitor?)}#{", dry" if job.dry}" }
       td(class: "w-32 px-3 py-2 text-muted") { ended(job) }
       td(class: "px-3 py-2 text-muted") do
-        div(class: "text-alert-ink") { job.problem } if job.problem
+        div(class: "text-alert-ink") { visitor? ? "It ended with a problem." : job.problem } if job.problem
         job.projects.each do |turn|
           div(class: turn["error"] ? "text-alert-ink" : nil) do
-            span(class: "font-medium text-ink") { turn["name"] }
-            plain " #{self.class.summary(turn)}"
+            span(class: "font-medium text-ink") { project_name(turn["name"]) }
+            plain " #{self.class.summary(turn, visitor: visitor?)}"
           end
         end
       end

@@ -29,7 +29,7 @@ class Views::Dispatchers::Show < Views::Base
             "and what earlier runs tried, and decides what happens to each finding. The rules are plain code from the playbook: the same inputs give the same decisions. " \
             "Then it hands workers the work it chose, one piece at a time."
     end
-    p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "Stopped: #{@stopped}. A turn decides nothing and starts nothing until bin/rails harness:resume." } if @stopped
+    p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "Stopped#{": #{@stopped}" unless visitor?}. A turn decides nothing and starts nothing until bin/rails harness:resume." } if @stopped
 
     starts
     limits
@@ -72,7 +72,7 @@ class Views::Dispatchers::Show < Views::Base
     end
     p(class: "mb-8 text-sm text-muted") do
       plain "A run that may use a model must also fit in the "
-      a(href: budgets_path, class: "underline") { "budgets" }
+      private_link(budgets_path, "underline") { "budgets" }
       plain "."
     end
   end
@@ -80,12 +80,12 @@ class Views::Dispatchers::Show < Views::Base
   def decided(project, job, turn)
     section(class: "mb-8") do
       h2(class: "mb-2 flex items-baseline gap-2 text-sm font-semibold") do
-        plain "Decided for #{project}"
+        plain "Decided for #{project_name(project)}"
         span(class: "font-normal text-muted") { job ? turn_facts(job, turn) : plain("no turn yet") }
       end
       next unless turn
 
-      p(class: "mb-2 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "The turn failed: #{turn["error"].lines.first.to_s.strip}" } if turn["error"]
+      p(class: "mb-2 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "The turn failed#{": #{turn["error"].lines.first.to_s.strip}" unless visitor?}" } if turn["error"]
       next p(class: "text-sm text-muted") { "Nothing was decided." } if turn["decisions"].empty?
 
       table(class: TABLE) do
@@ -95,8 +95,8 @@ class Views::Dispatchers::Show < Views::Base
   end
 
   def turn_facts(job, turn)
-    a(href: job_path(job), class: "text-active-ink underline") { timestamp(Time.zone.parse(turn["started_at"])) }
-    plain ", in a job started by #{job.started}"
+    private_link(job_path(job), "text-active-ink underline") { timestamp(Time.zone.parse(turn["started_at"])) }
+    plain ", in a job started by #{job.started(person: !visitor?)}"
   end
 
   def rows(action, decisions)

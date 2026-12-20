@@ -98,7 +98,7 @@ class Views::Gates::Show < Views::Base
       tbody do
         @pulls.each do |pull|
           tr(class: "border-b border-line last:border-b-0") do
-            td(class: "#{CELL} w-32") { a(href: pull.url, class: "font-medium text-active-ink underline") { "#{pull.project} ##{pull.number}" } }
+            td(class: "#{CELL} w-32") { private_link(pull.url, "font-medium text-active-ink underline") { "#{project_name(pull.project)} ##{pull.number}" } }
             td(class: "#{CELL} font-medium") do
               plain pull.titles.join(", ")
               span(class: "ml-2 text-alert-ink") { "fixes an advisory" } if pull.advisory
@@ -126,8 +126,8 @@ class Views::Gates::Show < Views::Base
       tbody do
         @runs.each do |run|
           tr(class: "border-b border-line align-top last:border-b-0") do
-            td(class: "#{CELL} w-40") { a(href: run_path(run), class: "font-medium text-active-ink underline") { timestamp(run.finished_at) } }
-            td(class: "#{CELL} w-20 text-muted") { run.project }
+            td(class: "#{CELL} w-40") { private_link(run_path(run), "font-medium text-active-ink underline") { timestamp(run.finished_at) } }
+            td(class: "#{CELL} w-20 text-muted") { project_name(run.project) }
             td(class: "#{CELL} font-medium") { run.work_items.map(&:title).join(", ") }
             td(class: "#{CELL} w-16 text-muted") { run.tier ? "tier #{run.tier}" : "" }
             td(class: "#{CELL} w-32 #{GatesController::REFUSED.include?(run.outcome) ? "font-medium text-alert-ink" : "text-muted"}") { run.outcome.tr("_", " ") }

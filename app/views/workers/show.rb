@@ -54,8 +54,8 @@ class Views::Workers::Show < Views::Base
     ul(class: "mb-8 space-y-1 text-sm") do
       @live.each do |run|
         li do
-          a(href: run_path(run), class: "font-medium text-active-ink underline") { "#{run.kind} #{run.record}" }
-          plain " on #{run.project}: #{titles(run)}, started "
+          private_link(run_path(run), "font-medium text-active-ink underline") { "#{run.kind} #{run.record}" }
+          plain " on #{project_name(run.project)}: #{titles(run)}, started "
           timestamp(run.started_at)
         end
       end
@@ -72,7 +72,7 @@ class Views::Workers::Show < Views::Base
     end
     p(class: "mb-8 text-sm text-muted") do
       plain "Only a repair may spend, up to the project's limit for one run and within the "
-      a(href: budgets_path, class: "underline") { "budgets" }
+      private_link(budgets_path, "underline") { "budgets" }
       plain "."
     end
   end
@@ -125,8 +125,8 @@ class Views::Workers::Show < Views::Base
       tbody do
         @runs.each do |run|
           tr(class: "border-b border-line align-top last:border-b-0") do
-            td(class: "#{CELL} w-40") { a(href: run_path(run), class: "font-medium text-active-ink underline") { timestamp(run.started_at) } }
-            td(class: "#{CELL} w-20 text-muted") { run.project }
+            td(class: "#{CELL} w-40") { private_link(run_path(run), "font-medium text-active-ink underline") { timestamp(run.started_at) } }
+            td(class: "#{CELL} w-20 text-muted") { project_name(run.project) }
             td(class: "#{CELL} w-20 text-muted") { run.kind }
             td(class: "#{CELL} font-medium") { titles(run) }
             td(class: "#{CELL} w-36 text-muted") { run.outcome&.tr("_", " ") || "running" }

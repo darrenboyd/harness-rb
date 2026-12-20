@@ -32,7 +32,7 @@ class JobRecord < ApplicationRecord
   end
 
   # "the home page (dana@example.com)"
-  def started = "#{STARTED_BY.fetch(started_by)}#{" (#{started_by_person})" if started_by_person}"
+  def started(person: true) = "#{STARTED_BY.fetch(started_by)}#{" (#{started_by_person})" if person && started_by_person}"
 
   def finish(problem: nil) = update!(finished_at: Time.current, problem:)
 

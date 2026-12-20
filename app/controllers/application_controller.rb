@@ -7,11 +7,20 @@ class ApplicationController < ActionController::Base
   # Every page is for a signed-in person. A controller that isn't says so itself.
   before_action :require_sign_in
 
+  # Pages a visitor may read without signing in. Whoever is signed in is still found, so a person
+  # sees everything and a visitor sees what Components::Base#visitor? leaves: no real project
+  # name, no link out, no button, nothing a person typed. Only pages that read may be named here.
+  def self.open_to_visitors(*actions)
+    skip_before_action :require_sign_in, only: actions
+    before_action :find_session, only: actions
+  end
+
   private
 
+  def find_session = Current.session = Session.current.includes(:user).find_by(id: cookies.signed[:session_id])
+
   def require_sign_in
-    Current.session = Session.current.includes(:user).find_by(id: cookies.signed[:session_id])
-    return if Current.session
+    return if find_session
 
     session[:return_to] = request.fullpath if request.get? || request.head?
     redirect_to new_session_path

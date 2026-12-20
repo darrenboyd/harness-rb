@@ -18,8 +18,10 @@ class Story
   OPENED = { "proposed" => "let it through and opened", "refreshed" => "let it through again and replaced" }.freeze
   REFUSED = { "refused" => "refused it: nothing was pushed", "repair_failed" => "refused the repair: nothing was pushed" }.freeze
 
-  def initialize(item)
-    @item = item
+  # A visitor's story names nobody, and leaves out what the gate said when it refused: that
+  # can quote the project's files.
+  def initialize(item, visitor: false)
+    @item, @visitor = item, visitor
   end
 
   def entries = (found + decisions + runs + asked + ended).sort_by.with_index { |entry, index| [ entry.at, index ] }
@@ -77,7 +79,7 @@ class Story
     tier = ("tier #{run.tier}" if run.tier)
     if OPENED.key?(run.outcome) then entry(run.finished_at, :gate, "#{OPENED.fetch(run.outcome)} ##{@item.pull_number || "its pull request"}", why: tier, run:)
     elsif run.outcome == "ready" then entry(run.finished_at, :gate, "would have let it through, but this run wasn't allowed to push", why: tier, run:)
-    elsif REFUSED.key?(run.outcome) then entry(run.finished_at, :gate, REFUSED.fetch(run.outcome), why: run.detail.to_s.lines.first&.strip, run:)
+    elsif REFUSED.key?(run.outcome) then entry(run.finished_at, :gate, REFUSED.fetch(run.outcome), why: (run.detail.to_s.lines.first&.strip unless @visitor), run:)
     else entry(run.finished_at, :worker, "ended: #{run.outcome.tr("_", " ")}", why: Views::Workers::Show::OUTCOMES[run.outcome], run:)
     end
   end
@@ -85,10 +87,10 @@ class Story
   def ci(run)
     return unless run.ci_state && run.ci_read_at
 
-    entry(run.ci_read_at, :record, "read GitHub's CI: #{run.ci_state.tr("_", " ")}", why: (run.ci_failures.join(", ").presence if run.ci_disagrees?), run:)
+    entry(run.ci_read_at, :record, "read GitHub's CI: #{run.ci_state.tr("_", " ")}", why: (run.ci_failures.join(", ").presence if run.ci_disagrees? && !@visitor), run:)
   end
 
-  def asked = @item.retries.map { entry(Time.zone.parse(it["at"]), :person, "#{it["by"] || "a person"} asked for another try") }
+  def asked = @item.retries.map { entry(Time.zone.parse(it["at"]), :person, "#{(it["by"] unless @visitor) || "a person"} asked for another try") }
 
   def ended
     pull = proposal or return []
@@ -96,7 +98,7 @@ class Story
     told = []
     told << entry(pull.merged_at, :person, "merged ##{pull.number}", why: { true => "after editing it", false => "as the harness left it" }[pull.edited]) if pull.merged_at
     told << entry(pull.closed_at, pull.overtaken ? :record : :person, "##{pull.number} was closed without merging", why: ("main already had what it proposed" if pull.overtaken)) if pull.state == "closed" && pull.closed_at
-    told << entry(pull.problem_at, :record, "recorded a problem", why: pull.problem) if pull.problem? && pull.problem_at
+    told << entry(pull.problem_at, :record, "recorded a problem", why: (pull.problem unless @visitor)) if pull.problem? && pull.problem_at
     told
   end
 end

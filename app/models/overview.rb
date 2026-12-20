@@ -68,7 +68,7 @@ class Overview
     live = Run.live.order(:id).last
     runs = Run.finished
     self.class.part(:worker,
-             facts: [ live ? "running: #{live.kind} on #{live.project}" : "idle",
+             facts: [ live ? "running: #{live.kind == "repair" ? "a repair" : "an #{live.kind}"}" : "idle",
                       "#{runs.where(kind: "repair").count} of #{count(runs.count, "run")} used a model",
                       format("$%.2f of $%.2f this month", Budget.committed(now: @now), Budget.total) ],
              seen: "last run", at: latest_run&.started_at)
