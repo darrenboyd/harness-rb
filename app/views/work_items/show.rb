@@ -21,8 +21,8 @@ class Views::WorkItems::Show < Views::Base
   def now
     dl(class: "mb-8 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 rounded-lg border border-line bg-surface p-4 text-sm") do
       fact("Now") { render Components::StateBadge.new(@item.state) }
-      fact("Why") { plain(@item.reason.presence || "—") }
-      fact("Project") { plain @item.project }
+      fact("Why") { plain((visitor? ? @item.public_reason : @item.reason).presence || "—") }
+      fact("Project") { plain project_name(@item.project) }
       fact("Tier") { plain(@item.tier ? @item.tier.to_s : "—") }
       fact("Pull request") { pull_request }
       fact("Last found") { timestamp(@item.last_seen_at) }
@@ -32,7 +32,7 @@ class Views::WorkItems::Show < Views::Base
   def pull_request
     return plain("none") unless @item.pull_number
 
-    a(href: @item.pull_url, class: "font-medium text-active-ink underline") { "##{@item.pull_number}" }
+    private_link(@item.pull_url, "font-medium text-active-ink underline") { "##{@item.pull_number}" }
     plain " #{@story.proposal.state}" if @story.proposal
   end
 
@@ -62,6 +62,8 @@ class Views::WorkItems::Show < Views::Base
   end
 
   def detail(entry)
+    return if visitor?
+
     if entry.run then a(href: run_path(entry.run), class: "ml-2 text-active-ink underline") { "the run" }
     elsif entry.job then a(href: job_path(entry.job), class: "ml-2 text-active-ink underline") { "the job" }
     end

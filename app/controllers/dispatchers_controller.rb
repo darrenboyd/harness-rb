@@ -1,6 +1,8 @@
 # The dispatcher's page: what it decided for each project in that project's latest turn, what
 # starts it, and the limits it decides under.
 class DispatchersController < ApplicationController
+  open_to_visitors :show
+
   def show
     turns = Project.order(:name).map { [ it.name, *JobRecord.latest_turn(it.name) ] }
     render Views::Dispatchers::Show.new(turns:, limits:, job: GemUpgradesJob.current, stopped: KillSwitch.reason, jobs: JobRecord.recent.limit(10).to_a)

@@ -21,18 +21,19 @@ class Views::Layouts::Application < Views::Base
           div(class: "mx-auto flex max-w-6xl items-center justify-between px-4 py-3") do
             nav(class: "flex items-baseline gap-4 text-sm") do
               a(href: root_path, class: "text-base font-semibold") { "Harness" }
-              if Current.user
-                { "Detector" => detector_path, "Dispatcher" => dispatcher_path, "Worker" => worker_path, "Gate" => gate_path, "Record" => track_record_path,
-                  "All work" => work_path, "Budgets" => budgets_path }.each do |name, path|
-                  a(href: path, class: "text-muted hover:text-ink") { name }
-                end
+              { "Detector" => detector_path, "Dispatcher" => dispatcher_path, "Worker" => worker_path, "Gate" => gate_path, "Record" => track_record_path,
+                "All work" => work_path }.each do |name, path|
+                a(href: path, class: "text-muted hover:text-ink") { name }
               end
+              a(href: budgets_path, class: "text-muted hover:text-ink") { "Budgets" } if Current.user
             end
             if Current.user
               div(class: "flex items-center gap-3 text-sm text-muted") do
                 span { Current.user.email_address }
                 button_to "Sign out", session_path, method: :delete, class: "cursor-pointer underline"
               end
+            else
+              a(href: new_session_path, class: "text-sm text-muted underline") { "Sign in" }
             end
           end
         end

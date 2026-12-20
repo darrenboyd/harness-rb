@@ -6,6 +6,8 @@ class GatesController < ApplicationController
   REFUSED = %w[refused repair_failed].freeze
   RECENT = 25
 
+  open_to_visitors :show
+
   def show
     judged = Run.finished.where(outcome: PASSED + REFUSED)
     render Views::Gates::Show.new(

@@ -26,13 +26,13 @@ class Views::Detectors::Show < Views::Base
   def project(looked)
     section(class: "mb-8") do
       h2(class: "mb-2 flex items-baseline gap-2 text-sm font-semibold") do
-        plain looked.project
+        plain project_name(looked.project)
         span(class: "font-normal text-muted") do
           plain "#{looked.items.size} found, last looked "
           timestamp(looked.at)
         end
       end
-      p(class: "mb-2 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "The last job's turn here failed: #{looked.error.lines.first.to_s.strip}" } if looked.error
+      p(class: "mb-2 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { "The last job's turn here failed#{": #{looked.error.lines.first.to_s.strip}" unless visitor?}" } if looked.error
       next p(class: "text-sm text-muted") { "Nothing found." } if looked.items.empty?
 
       table(class: "w-full border-collapse overflow-hidden rounded-lg border border-line bg-surface text-sm") do

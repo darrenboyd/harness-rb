@@ -1,4 +1,6 @@
 class WorkItemsController < ApplicationController
+  open_to_visitors :index, :show
+
   def index
     work_items = WorkItem.includes(:runs).order(:tier, :key).to_a
     render Views::WorkItems::Index.new(work_items:, last_detected_at: WorkItem.maximum(:last_seen_at), notice:, alert:)
@@ -7,7 +9,7 @@ class WorkItemsController < ApplicationController
   # One piece of work's story, from found to finished.
   def show
     item = WorkItem.includes(:runs).find(params[:id])
-    render Views::WorkItems::Show.new(item:, story: Story.new(item))
+    render Views::WorkItems::Show.new(item:, story: Story.new(item, visitor: Current.user.nil?))
   end
 
   # A person asks for parked work to be tried again. This only records the request: the next job

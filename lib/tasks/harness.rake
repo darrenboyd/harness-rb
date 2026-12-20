@@ -55,6 +55,13 @@ namespace :harness do
     changes.each_key { puts format("%s %s: $%.2f, was $%.2f", project.name, it == :run_budget_usd ? "limit for one run" : "limit for a month", project[it], was[it.to_s]) }
   end
 
+  desc "Set what a project is called on pages read without signing in: PROJECT=shop NAME=\"the shop\""
+  task public_name: :environment do
+    project = Project.find_by!(name: ENV.fetch("PROJECT") { abort "say which project: PROJECT=name" })
+    project.update!(public_name: ENV.fetch("NAME") { abort "say what visitors should see: NAME=\"the shop\"" }.strip.presence)
+    puts "#{project.name} is shown to visitors as #{Project.shown_to_visitors(project.name).inspect}"
+  end
+
   # The checks need the GitHub App's credentials, which only the role that does the work holds.
   no_app = -> { abort "the GitHub App's credentials aren't set here (HARNESS_GITHUB_APP_ID and its key). Deployed, run this in the job role: the web role holds no credentials" }
   report = ->(enrolment) { enrolment.checks.each { puts format("  %-5s %-13s %s", it.ok ? "ok" : "FAIL", it.name, it.detail) } }

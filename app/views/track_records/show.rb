@@ -62,15 +62,15 @@ class Views::TrackRecords::Show < Views::Base
       TrackRecord.tables(@proposals).each do |heading, rows|
         tbody do
           tr(class: "border-b border-line bg-canvas") { th(colspan: 5, class: "#{CELL} text-left text-xs font-medium text-muted") { heading } }
-          rows.each { rate_row(it) }
+          rows.each { rate_row(it, project: heading == "By project") }
         end
       end
     end
   end
 
-  def rate_row(row)
+  def rate_row(row, project: false)
     tr(class: "border-b border-line align-top last:border-b-0") do
-      td(class: "#{CELL} font-medium") { row.name }
+      td(class: "#{CELL} font-medium") { project ? project_name(row.name) : row.name }
       td(class: CELL) do
         plain rate(row.unchanged, row.decided_known)
         div(class: "text-muted") { "#{row.unknown} more not known" } if row.unknown.positive?
@@ -101,9 +101,9 @@ class Views::TrackRecords::Show < Views::Base
 
   def proposal_row(proposal)
     tr(id: "proposal-#{proposal.id}", class: "border-b border-line align-top last:border-b-0") do
-      td(class: "#{CELL} w-20 text-muted") { proposal.project }
+      td(class: "#{CELL} w-20 text-muted") { project_name(proposal.project) }
       td(class: CELL) do
-        a(href: proposal.url, class: "font-medium text-active-ink underline") { "##{proposal.number}" }
+        private_link(proposal.url, "font-medium text-active-ink underline") { "##{proposal.number}" }
         plain " #{proposal.title}"
       end
       td(class: "#{CELL} w-28 text-muted") { [ proposal.tier && "tier #{proposal.tier}", proposal.size ].compact.join(", ") }
@@ -123,8 +123,13 @@ class Views::TrackRecords::Show < Views::Base
     end
   end
 
+  # A visitor is told that there was a problem and how it was found, not what a person wrote.
+  FOUND = { "reverted" => "It was reverted", "moved_back" => "Main has since moved the gem back", "person" => "A person recorded a problem" }.freeze
+
   def problem(proposal)
-    if proposal.problem?
+    if visitor?
+      div(class: "rounded bg-alert px-2 py-1 text-alert-ink") { FOUND.fetch(proposal.problem_found_by) } if proposal.problem?
+    elsif proposal.problem?
       div(class: "rounded bg-alert px-2 py-1 text-alert-ink") { "#{proposal.problem}#{" (#{proposal.problem_person})" if proposal.problem_person}" }
       button_to "It wasn't a problem", proposal_problem_path(proposal), method: :delete, form_class: "mt-1", class: "cursor-pointer text-xs text-muted underline"
     else
