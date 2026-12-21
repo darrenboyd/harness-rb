@@ -27,7 +27,7 @@ class Views::Home::Show < Views::Base
   private
 
   def needs_you
-    h2(class: HEADING) { "Needs you" }
+    h2(class: HEADING) { visitor? ? "Waiting for a person" : "Needs you" }
     return p(class: "mb-8 text-sm text-muted") { "Nothing. No pull request is waiting to be read, and no work is parked." } if nothing_needed?
 
     ul(class: LIST) do
