@@ -161,7 +161,9 @@ namespace :harness do
 
       Current.sample = true # a sample run's files are in samples/runs
       ApplicationRecord.transaction do
-        connection.truncate_tables(*(connection.tables - %w[schema_migrations ar_internal_metadata]))
+        # Numbering starts again too, so a sample keeps its address each time: /samples/work/2 is a link someone may have kept.
+        tables = connection.tables - %w[schema_migrations ar_internal_metadata]
+        connection.execute("TRUNCATE TABLE #{tables.map { connection.quote_table_name(it) }.join(", ")} RESTART IDENTITY CASCADE")
         load Rails.root.join("samples/shop.rb")
       end
       puts "#{connection.current_database}: #{Project.count} project, #{WorkItem.count} pieces of work, #{Run.count} runs, #{RunEvent.count} events"
