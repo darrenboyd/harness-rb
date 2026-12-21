@@ -44,6 +44,7 @@ RSpec.describe "A visitor, who hasn't signed in", signed_out: true do
     Rails.application.routes.routes.filter_map do |route|
       controller, action = route.defaults.values_at(:controller, :action)
       next if controller.nil? || controller.start_with?("rails/", "active_storage/", "action_mailbox/", "turbo/") && controller != "rails/health"
+      next if route.defaults[:world] # the same pages over the sample database: spec/requests/samples_spec.rb
 
       path = route.path.spec.to_s.sub("(.:format)", "").gsub(":id", item.id.to_s).gsub(":proposal_id", Proposal.sole.id.to_s).gsub(":work_item_id", item.id.to_s)
       path = path.sub(item.id.to_s, run.id.to_s) if controller == "runs"

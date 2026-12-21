@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "tier": 2,
+  "tier_raised_because": [],
+  "files": ["Gemfile.lock"],
+  "moves": [{ "name": "pagy", "from": "9.4.0", "to": "43.8.9", "why": "planned", "distance": "major" }, { "name": "yaml", "from": null, "to": "0.4.0", "why": "forced", "distance": null }],
+  "guards": [
+    { "guard": "only allowed files changed", "passed": true, "detail": null },
+    { "guard": "no spec, CI or tooling file changed", "passed": true, "detail": null },
+    { "guard": "the lockfile changed only gem versions", "passed": true, "detail": null },
+    { "guard": "the Gemfile changed only the planned gems' lines", "passed": true, "detail": null },
+    { "guard": "every planned gem moved forward, and no further than its target", "passed": true, "detail": null },
+    { "guard": "every other gem that moved is tied to a planned one", "passed": true, "detail": null },
+    { "guard": "no gem went backwards", "passed": true, "detail": null }
+  ]
+}

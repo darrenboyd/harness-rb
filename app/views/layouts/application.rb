@@ -27,8 +27,11 @@ class Views::Layouts::Application < Views::Base
               end
               a(href: budgets_path, class: "text-muted hover:text-ink") { "Budgets" } if Current.user
             end
-            if Current.user
+            if Current.sample
+              a(href: "/", class: "text-sm text-muted underline") { "The real harness" }
+            elsif Current.user
               div(class: "flex items-center gap-3 text-sm text-muted") do
+                a(href: sample_root_path, class: "underline") { "Samples" }
                 span { Current.user.email_address }
                 button_to "Sign out", session_path, method: :delete, class: "cursor-pointer underline"
               end
@@ -38,6 +41,7 @@ class Views::Layouts::Application < Views::Base
           end
         end
         render Components::VisitorNote.new(about: ENV["HARNESS_ABOUT_URL"]) if visitor?
+        render Components::SampleNote.new if Current.sample
         main(class: "mx-auto max-w-6xl px-4 py-8") { yield }
       end
     end

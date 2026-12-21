@@ -22,9 +22,10 @@ the web role a credential "to make it simpler" undoes the main thing this split 
 
 ## Steps
 
-1. **Database.** Postgres, with a role that can create databases, or with both databases made
-   beforehand: the one `DATABASE_URL` names, and `harness_production_queue` on the same server.
-   The web role creates and migrates the tables when it starts.
+1. **Database.** Postgres, with a role that can create databases, or with all three databases made
+   beforehand: the one `DATABASE_URL` names, and `harness_production_queue` and
+   `harness_production_samples` on the same server. The web role creates and migrates the tables
+   when it starts, and fills the [samples](running-it.md#the-samples) again.
 2. **Copy the examples** to `config/deploy.yml` and `.kamal/secrets`, and fill them in. Git ignores
    both, so your addresses stay out of it.
 3. **The worker machine's host key.** The job role connects to the worker machine over SSH and

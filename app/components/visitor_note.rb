@@ -20,7 +20,9 @@ class Components::VisitorNote < Components::Base
           plain "You can read everything here, and nothing you do changes anything."
         end
         p do
-          plain "The apps are private, so they appear under other names, and links to their code, the output of their tests and anything a person typed are left out."
+          plain "The apps are private, so they appear under other names, and links to their code, the output of their tests and anything a person typed are left out. "
+          a(href: sample_root_path, class: "font-medium underline") { "The samples show all of it" }
+          plain "."
           if @about
             plain " "
             a(href: @about, class: "font-medium underline", rel: "noopener") { "How it is built" }

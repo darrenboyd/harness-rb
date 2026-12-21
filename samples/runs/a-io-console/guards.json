@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "tier": 1,
+  "tier_raised_because": [],
+  "files": ["Gemfile.lock"],
+  "moves": [{ "name": "io-console", "from": "0.9.5", "to": "0.9.6", "why": "planned", "distance": "patch" }],
+  "guards": [
+    { "guard": "only allowed files changed", "passed": true, "detail": null },
+    { "guard": "no spec, CI or tooling file changed", "passed": true, "detail": null },
+    { "guard": "the lockfile changed only gem versions", "passed": true, "detail": null },
+    { "guard": "the Gemfile changed only the planned gems' lines", "passed": true, "detail": null },
+    { "guard": "every planned gem moved forward, and no further than its target", "passed": true, "detail": null },
+    { "guard": "every other gem that moved is tied to a planned one", "passed": true, "detail": null },
+    { "guard": "no gem went backwards", "passed": true, "detail": null }
+  ]
+}

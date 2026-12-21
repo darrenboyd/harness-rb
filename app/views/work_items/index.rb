@@ -61,7 +61,7 @@ class Views::WorkItems::Index < Views::Base
 
   # For work a run parked: ask for one more try. The next job takes it up.
   def try_again(item)
-    return unless item.retriable? && !visitor?
+    return unless item.retriable? && acting?
 
     button_to "Try again", retry_work_item_path(item), form_class: "mt-1",
       class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink"

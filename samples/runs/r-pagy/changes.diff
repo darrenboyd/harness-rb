@@ -1,0 +1,67 @@
+diff --git a/Gemfile.lock b/Gemfile.lock
+index b71e04d..5c08e2a 100644
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -188,7 +188,8 @@ GEM
+     ostruct (0.6.3)
+     parallel (1.27.0)
+-    pagy (9.4.0)
++    pagy (43.8.9)
++      yaml
+     parser (3.3.10.0)
+       ast (~> 2.4.1)
+       racc
+@@ -312,6 +313,7 @@ GEM
+     websocket-extensions (0.1.5)
+     xpath (3.2.0)
+       nokogiri (~> 1.8)
++    yaml (0.4.0)
+     zeitwerk (2.7.4)
+ 
+ PLATFORMS
+diff --git a/app/controllers/application_controller.rb b/app/controllers/application_controller.rb
+index 91c2f6a..e40b7d3 100644
+--- a/app/controllers/application_controller.rb
++++ b/app/controllers/application_controller.rb
+@@ -1,4 +1,5 @@
+ class ApplicationController < ActionController::Base
++  include Pagy::Method
+   allow_browser versions: :modern
+   before_action :require_sign_in
+ end
+diff --git a/app/controllers/orders_controller.rb b/app/controllers/orders_controller.rb
+index 6a0d1b4..c2f95e8 100644
+--- a/app/controllers/orders_controller.rb
++++ b/app/controllers/orders_controller.rb
+@@ -1,8 +1,6 @@
+ class OrdersController < ApplicationController
+-  include Pagy::Backend
+-
+   def index
+-    @pagy, @orders = pagy(Order.matching(params[:q]).newest_first, limit: 25)
++    @pagy, @orders = pagy(:offset, Order.matching(params[:q]).newest_first, limit: 25)
+   end
+ end
+diff --git a/app/controllers/products_controller.rb b/app/controllers/products_controller.rb
+index 0b7e3c9..7d81a42 100644
+--- a/app/controllers/products_controller.rb
++++ b/app/controllers/products_controller.rb
+@@ -1,8 +1,6 @@
+ class ProductsController < ApplicationController
+-  include Pagy::Backend
+-
+   def index
+-    @pagy, @products = pagy(Product.in_stock.order(:name), limit: 24)
++    @pagy, @products = pagy(:offset, Product.in_stock.order(:name), limit: 24)
+   end
+ end
+diff --git a/app/views/shared/_pages.html.erb b/app/views/shared/_pages.html.erb
+index 2e9c4f1..a8d0b36 100644
+--- a/app/views/shared/_pages.html.erb
++++ b/app/views/shared/_pages.html.erb
+@@ -1,3 +1,3 @@
+-<% if pagy.pages > 1 %>
+-  <%== pagy_nav(pagy) %>
++<% if pagy.last > 1 %>
++  <%== pagy.series_nav %>
+ <% end %>

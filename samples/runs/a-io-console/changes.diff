@@ -1,0 +1,13 @@
+diff --git a/Gemfile.lock b/Gemfile.lock
+index 3f2a9c1..b71e04d 100644
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -142,7 +142,7 @@ GEM
+     i18n (1.14.8)
+       concurrent-ruby (~> 1.0)
+     importmap-rails (2.2.3)
+-    io-console (0.9.5)
++    io-console (0.9.6)
+     irb (1.16.0)
+       pp (>= 0.6.0)
+       rdoc (>= 4.0.0)

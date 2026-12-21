@@ -9,7 +9,7 @@ class WorkItemsController < ApplicationController
   # One piece of work's story, from found to finished.
   def show
     item = WorkItem.includes(:runs).find(params[:id])
-    render Views::WorkItems::Show.new(item:, story: Story.new(item, visitor: Current.user.nil?))
+    render Views::WorkItems::Show.new(item:, story: Story.new(item, visitor: visitor?))
   end
 
   # A person asks for parked work to be tried again. This only records the request: the next job

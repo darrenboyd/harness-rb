@@ -1,0 +1,15 @@
+{
+  "claimed_status": "done",
+  "files_changed": [
+    "Gemfile.lock",
+    "app/controllers/application_controller.rb",
+    "app/controllers/orders_controller.rb",
+    "app/controllers/products_controller.rb",
+    "app/views/shared/_pages.html.erb"
+  ],
+  "denials": 1,
+  "cost_usd": 0.0914,
+  "turns": 11,
+  "consistent": true,
+  "findings": []
+}

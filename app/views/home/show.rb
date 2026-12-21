@@ -27,7 +27,7 @@ class Views::Home::Show < Views::Base
   private
 
   def needs_you
-    h2(class: HEADING) { visitor? ? "Waiting for a person" : "Needs you" }
+    h2(class: HEADING) { acting? ? "Needs you" : "Waiting for a person" }
     return p(class: "mb-8 text-sm text-muted") { "Nothing. No pull request is waiting to be read, and no work is parked." } if nothing_needed?
 
     ul(class: LIST) do
@@ -54,7 +54,7 @@ class Views::Home::Show < Views::Base
       span(class: "text-muted") { "Parked" }
       a(href: work_item_path(item), class: "font-medium underline") { "#{project_name(item.project)}: #{item.title}" }
       span(class: "text-muted") { visitor? ? item.public_reason : item.reason }
-      button_to "Try again", retry_work_item_path(item), class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink" unless visitor?
+      button_to "Try again", retry_work_item_path(item), class: "cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink" if acting?
     end
   end
 
@@ -100,7 +100,7 @@ class Views::Home::Show < Views::Base
         plain "gem job #{state} "
         timestamp(since)
       end
-    elsif !@stopped && !visitor?
+    elsif !@stopped && acting?
       button_to "Run the gem job", jobs_path, class: "cursor-pointer rounded-md bg-ink px-3 py-1 font-medium text-surface"
     end
   end

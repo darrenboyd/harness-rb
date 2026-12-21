@@ -1,0 +1,36 @@
+......FFFFFFFF..................................................................................
+
+Failures:
+
+  1) Products lists the products, a page at a time
+     Failure/Error: include Pagy::Backend
+
+     NameError:
+       uninitialized constant Pagy::Backend
+     # ./app/controllers/products_controller.rb:2:in `<class:ProductsController>'
+     # ./app/controllers/products_controller.rb:1:in `<main>'
+     # ./spec/requests/products_spec.rb:9:in `block (2 levels) in <top (required)>'
+
+  2) Products shows the second page
+     Failure/Error: include Pagy::Backend
+
+     NameError:
+       uninitialized constant Pagy::Backend
+     # ./app/controllers/products_controller.rb:2:in `<class:ProductsController>'
+     # ./spec/requests/products_spec.rb:17:in `block (2 levels) in <top (required)>'
+
+  (6 more, all the same error)
+
+Finished in 3.02 seconds (files took 1.58 seconds to load)
+96 examples, 8 failures
+
+Failed examples:
+
+rspec ./spec/requests/products_spec.rb:8 # Products lists the products, a page at a time
+rspec ./spec/requests/products_spec.rb:16 # Products shows the second page
+rspec ./spec/requests/products_spec.rb:24 # Products links to the next page
+rspec ./spec/requests/products_spec.rb:31 # Products shows no links when everything fits on one page
+rspec ./spec/requests/orders_spec.rb:12 # Orders lists the orders, newest first
+rspec ./spec/requests/orders_spec.rb:20 # Orders shows the second page
+rspec ./spec/requests/orders_spec.rb:27 # Orders keeps the filter in the page links
+rspec ./spec/system/browsing_spec.rb:6 # Browsing the shop pages through the products

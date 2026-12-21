@@ -1,0 +1,4 @@
+Inspecting 61 files
+.............................................................
+
+61 files inspected, no offenses detected

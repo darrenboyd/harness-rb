@@ -28,15 +28,26 @@ development:
     <<: *default
     database: harness_development_queue
     migrations_paths: db/queue_migrate
+  # The sample harness: the same tables, holding only the samples in samples/ (guides/samples.md).
+  samples:
+    <<: *default
+    database: harness_development_samples
+    schema_dump: schema.rb
 
+<% database_url = ->(name) { ENV["DATABASE_URL"] && URI(ENV["DATABASE_URL"]).tap { |u| u.path = "/#{name}" }.to_s } %>
 test:
-  <<: *default
-  database: harness_test
+  primary:
+    <<: *default
+    database: harness_test
+  samples:
+    <<: *default
+    database: harness_test_samples
+    url: <%= database_url.("harness_test_samples") %>
+    schema_dump: schema.rb
 
 # One DATABASE_URL, for the Postgres server the deployment uses.
 # The other databases are on the same server, under the same role, so only the name changes.
 production:
-  <% database_url = ->(name) { ENV["DATABASE_URL"] && URI(ENV["DATABASE_URL"]).tap { |u| u.path = "/#{name}" }.to_s } %>
   primary:
     <<: *default
     url: <%= ENV["DATABASE_URL"] %>
@@ -44,3 +55,7 @@ production:
     <<: *default
     url: <%= database_url.("harness_production_queue") %>
     migrations_paths: db/queue_migrate
+  samples:
+    <<: *default
+    url: <%= database_url.("harness_production_samples") %>
+    schema_dump: schema.rb

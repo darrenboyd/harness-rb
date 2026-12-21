@@ -3,7 +3,7 @@ class HomeController < ApplicationController
   open_to_visitors :show
 
   def show
-    render Views::Home::Show.new(overview: Overview.new, stopped: KillSwitch.reason, job: GemUpgradesJob.current,
+    render Views::Home::Show.new(overview: Overview.new, stopped: (KillSwitch.reason unless Current.sample), job: (GemUpgradesJob.current unless Current.sample),
                                  jobs: JobRecord.recent.limit(5).to_a, notice:, alert:)
   end
 end

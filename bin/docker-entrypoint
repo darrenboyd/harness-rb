@@ -1,8 +1,11 @@
 #!/bin/bash -e
 
-# If running the rails server then create or migrate existing database
+# If running the rails server then create or migrate existing database, and fill the sample
+# database again from samples/, so what /samples shows always matches the code that shows it.
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
   ./bin/rails db:prepare
+  # The samples must never keep the real pages from starting.
+  ./bin/rails harness:samples || echo "The samples were not filled: /samples is empty or out of date" >&2
 fi
 
 # The job role drives the workers' Docker daemon over SSH, as a user that can do nothing else on
