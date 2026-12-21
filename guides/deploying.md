@@ -58,7 +58,10 @@ Kamal builds the image from the last commit here, not from the files as they are
 
 ## Before anyone else can reach it
 
-- Put HTTPS in front. Without it, passwords and session cookies cross the network in the clear.
+- Put HTTPS in front. Without it, passwords and session cookies would cross the network in the clear,
+  so deployed, nobody is signed in over plain HTTP: the sign-in page asks for an `https://` address,
+  a session cookie sent without it is ignored, and both cookies are marked secure. The open pages
+  can still be read. `config/environments/production.rb` has the two lines that say so.
 - The web process can write to the whole database. If it were taken over it could start the gem
   job, raise a project's budget or change the records. The job role works only the jobs it knows
   (`config/initializers/queued_jobs.rb`) and takes its settings from its own configuration, so

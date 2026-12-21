@@ -21,6 +21,12 @@ Rails.application.configure do
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
 
+  # Nobody is signed in over plain HTTP: no session is recognised there, the sign-in page asks for
+  # an https:// address instead, and both cookies are marked secure. The open pages can still be
+  # read without it. Turn both off only for a deployment that is never reached except on a private network.
+  config.x.sign_in_needs_https = true
+  config.session_store :cookie_store, key: "_harness_session", secure: true
+
   # Assume all access to the app is happening through a SSL-terminating reverse proxy.
   # config.assume_ssl = true
 

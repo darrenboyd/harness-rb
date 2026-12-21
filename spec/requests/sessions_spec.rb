@@ -99,4 +99,38 @@ RSpec.describe "Signing in" do
     expect(item.reload.retries.last).to include("by" => "dana@example.com")
     expect(item.reason).to start_with("dana@example.com asked for another try")
   end
+
+  context "where signing in needs HTTPS", :signed_out do
+    before do
+      User.create!(email_address: "dana@example.com", password:)
+      allow(Rails.configuration.x).to receive(:sign_in_needs_https).and_return(true)
+    end
+
+    it "takes no password over plain HTTP, and says why in place of the form" do
+      get new_session_path
+      expect(response).to have_http_status(:forbidden)
+      expect(response.body).to include("Signing in needs HTTPS")
+      expect(response.body).not_to include("<form", "password\"")
+
+      sign_in
+      expect(response).to have_http_status(:forbidden)
+      get budgets_path
+      expect(response).to redirect_to(new_session_path)
+    end
+
+    it "signs a person in over HTTPS with a cookie marked secure, and doesn't know them over plain HTTP" do
+      https!
+      sign_in
+      expect(response).to redirect_to(root_url)
+      expect(response.headers["set-cookie"].to_s).to match(/session_id=[^;]+;.*secure/i)
+      get budgets_path
+      expect(response).to have_http_status(:ok)
+
+      https!(false)
+      get budgets_path
+      expect(response).to redirect_to(new_session_path)
+      get root_path
+      expect(response.body).to include("You are reading a working harness") # a visitor, though the cookie is theirs
+    end
+  end
 end

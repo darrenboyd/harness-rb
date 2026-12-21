@@ -5,14 +5,15 @@ class Views::Sessions::New < Views::Base
 
   FIELD = "mt-1 block w-full rounded-md border border-line bg-surface px-3 py-2"
 
-  def initialize(alert: nil)
-    @alert = alert
+  def initialize(alert: nil, needs_https: false)
+    @alert, @needs_https = alert, needs_https
   end
 
   def view_template
     div(class: "mx-auto max-w-sm") do
       h1(class: "mb-6 text-2xl font-semibold") { "Sign in" }
       p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
+      return p(class: "text-sm") { "Signing in needs HTTPS, so that a password never crosses the network in the clear. Open this page at an https:// address." } if @needs_https
 
       form(action: session_path, method: "post", class: "space-y-4") do
         input(type: "hidden", name: "authenticity_token", value: form_authenticity_token)

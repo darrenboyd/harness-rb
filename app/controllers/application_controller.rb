@@ -41,8 +41,12 @@ class ApplicationController < ActionController::Base
   # Whoever is reading without having signed in, where that matters: not among the samples.
   def visitor? = Current.user.nil? && !Current.sample
 
+  # Whether this request may carry a sign-in: where sign-in needs HTTPS, only one that came over it.
+  def may_be_signed_in? = request.ssl? || !Rails.configuration.x.sign_in_needs_https
+
   def find_session
     return if Current.sample # nobody is signed in to the samples: everyone reads the same
+    return unless may_be_signed_in? # over plain HTTP everyone is a visitor, whatever cookie they send
 
     Current.session = Session.current.includes(:user).find_by(id: cookies.signed[:session_id])
   end

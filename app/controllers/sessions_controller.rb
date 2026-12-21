@@ -7,6 +7,8 @@ class SessionsController < ApplicationController
   rate_limit to: 10, within: 3.minutes, only: :create, store: ATTEMPTS,
              with: -> { redirect_to new_session_path, alert: "Too many attempts. Try again in a few minutes." }
 
+  before_action :ask_for_https, only: %i[new create]
+
   def new
     render Views::Sessions::New.new(alert:)
   end
@@ -27,5 +29,12 @@ class SessionsController < ApplicationController
     sign_out
     reset_session
     redirect_to new_session_path
+  end
+
+  private
+
+  # A password isn't taken over plain HTTP, and the page says so instead of offering the form.
+  def ask_for_https
+    render Views::Sessions::New.new(needs_https: true), status: :forbidden unless may_be_signed_in?
   end
 end
