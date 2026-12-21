@@ -38,5 +38,8 @@ module Harness
 
     # Don't generate system test files.
     config.generators.system_tests = nil
+
+    # Whether a person may be signed in over plain HTTP. They may, but for where production.rb says otherwise.
+    config.x.sign_in_needs_https = false
   end
 end
