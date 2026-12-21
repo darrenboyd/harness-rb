@@ -5,7 +5,7 @@ class DispatchersController < ApplicationController
 
   def show
     turns = Project.order(:name).map { [ it.name, *JobRecord.latest_turn(it.name) ] }
-    render Views::Dispatchers::Show.new(turns:, limits:, job: GemUpgradesJob.current, stopped: KillSwitch.reason, jobs: JobRecord.recent.limit(10).to_a)
+    render Views::Dispatchers::Show.new(turns:, limits:, job: (GemUpgradesJob.current unless Current.sample), stopped: (KillSwitch.reason unless Current.sample), jobs: JobRecord.recent.limit(10).to_a)
   end
 
   private

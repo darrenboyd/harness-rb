@@ -4,6 +4,9 @@ class ApplicationController < ActionController::Base
 
   layout -> { Views::Layouts::Application }
 
+  # First, so that everything after it reads the right database.
+  around_action :in_world
+
   # Every page is for a signed-in person. A controller that isn't says so itself.
   before_action :require_sign_in
 
@@ -15,12 +18,37 @@ class ApplicationController < ActionController::Base
     before_action :find_session, only: actions
   end
 
+  # Links made while reading the samples stay in the samples: every path begins with /samples.
+  def url_options = Current.sample ? super.merge(script_name: "/samples") : super
+
   private
 
-  def find_session = Current.session = Session.current.includes(:user).find_by(id: cookies.signed[:session_id])
+  # The pages that read also answer under /samples (config/routes.rb), and there they read the
+  # sample database: the same tables, holding only what samples/ describes. Nothing the harness
+  # works on is in it, so nothing there is private and anyone may read all of it; and nothing
+  # that happens there is asked of the real one. Only the path says so, never a parameter, and
+  # only a request that reads is answered.
+  def in_world(&)
+    return yield unless request.path_parameters[:world] == "samples"
+    return head(:not_found) unless request.get? || request.head?
+
+    ApplicationRecord.connected_to(shard: :samples) do
+      Current.sample = true
+      yield
+    end
+  end
+
+  # Whoever is reading without having signed in, where that matters: not among the samples.
+  def visitor? = Current.user.nil? && !Current.sample
+
+  def find_session
+    return if Current.sample # nobody is signed in to the samples: everyone reads the same
+
+    Current.session = Session.current.includes(:user).find_by(id: cookies.signed[:session_id])
+  end
 
   def require_sign_in
-    return if find_session
+    return if Current.sample || find_session
 
     session[:return_to] = request.fullpath if request.get? || request.head?
     redirect_to new_session_path

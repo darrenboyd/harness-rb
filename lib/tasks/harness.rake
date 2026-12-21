@@ -151,4 +151,20 @@ namespace :harness do
     end
     counts.()
   end
+
+  desc "Fill the sample database from samples/, after emptying it: what the pages under /samples show"
+  task samples: :environment do
+    real = ApplicationRecord.connection.current_database
+    ApplicationRecord.connected_to(shard: :samples) do
+      connection = ApplicationRecord.connection
+      abort "The sample database is the real one (#{real}): nothing was emptied" if connection.current_database == real
+
+      Current.sample = true # a sample run's files are in samples/runs
+      ApplicationRecord.transaction do
+        connection.truncate_tables(*(connection.tables - %w[schema_migrations ar_internal_metadata]))
+        load Rails.root.join("samples/shop.rb")
+      end
+      puts "#{connection.current_database}: #{Project.count} project, #{WorkItem.count} pieces of work, #{Run.count} runs, #{RunEvent.count} events"
+    end
+  end
 end

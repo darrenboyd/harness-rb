@@ -66,6 +66,7 @@ To have it run every day by itself, [deploy it](deploying.md).
 | Check every project again | `bin/rails harness:projects` |
 | Stop working on a project | `bin/rails harness:unenrol PROJECT=shop` |
 | Choose what visitors see a project called | `bin/rails harness:public_name PROJECT=shop NAME="the shop"` |
+| Fill the sample database again | `bin/rails harness:samples` |
 | Remove it from the worker machine | `worker/remove`, then ["Removing it"](worker-machine.md#removing-it) |
 
 Every command is listed by `bin/rails -T harness`.
@@ -82,3 +83,22 @@ Set `HARNESS_ABOUT_URL` to add a link from it to wherever explains how the harne
 
 A page is private until its controller says `open_to_visitors`, and `spec/requests/visitors_spec.rb`
 fails if a page answers a visitor without being listed there, or shows one a real name.
+
+## The samples
+
+A visitor can't open a run on a real project: its diff, its test output and what the model did
+belong to that project. So the same pages also answer under `/samples`, where they read a second
+database that holds only samples: an invented app and one job's work on it, written by hand in the
+shape the harness really records. Anyone can read all of it, and every page says it is a sample.
+
+The two are kept apart by where they are, not by a mark on a row:
+
+- The harness never reads the sample database. Jobs, budgets and every count on the real pages
+  can't include a sample, because it isn't in the tables they read.
+- Only a path beginning `/samples` reads it, only for a request that reads, and only the pages
+  listed as `reads` in `config/routes.rb` exist there.
+- A sample run's files are in the code, in `samples/runs/`, not with the real runs' files.
+
+`samples/shop.rb` is the samples, and `bin/rails harness:samples` empties the sample database and
+fills it from that file. Deployed, the web role does so each time it starts. In development, run
+`bin/rails db:prepare` once to make the database, then the command.

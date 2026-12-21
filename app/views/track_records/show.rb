@@ -131,8 +131,10 @@ class Views::TrackRecords::Show < Views::Base
       div(class: "rounded bg-alert px-2 py-1 text-alert-ink") { FOUND.fetch(proposal.problem_found_by) } if proposal.problem?
     elsif proposal.problem?
       div(class: "rounded bg-alert px-2 py-1 text-alert-ink") { "#{proposal.problem}#{" (#{proposal.problem_person})" if proposal.problem_person}" }
+      return unless acting?
+
       button_to "It wasn't a problem", proposal_problem_path(proposal), method: :delete, form_class: "mt-1", class: "cursor-pointer text-xs text-muted underline"
-    else
+    elsif acting?
       details do
         summary(class: "cursor-pointer text-xs text-muted") { proposal.problem_found_by ? "No problem, says #{proposal.problem_person}. Record one" : "Record a problem" }
         form(action: proposal_problem_path(proposal), method: "post", class: "mt-1 flex gap-2") do

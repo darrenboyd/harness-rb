@@ -98,11 +98,11 @@ class Run < ApplicationRecord
   end
 
   # Copy the agent's own event stream into the record, once, after the agent has stopped.
-  def import_agent_events
+  def import_agent_events(at: Time.current)
     stream = record_path&.join("events.jsonl")
     return unless stream&.exist? && events.where(source: "agent").none?
 
-    stream.each_line { |line| RunEvent.from_agent_line(line).each { log(it[:kind], it[:summary], source: "agent", data: it[:data]) } }
+    stream.each_line { |line| RunEvent.from_agent_line(line).each { log(it[:kind], it[:summary], source: "agent", data: it[:data], at:) } }
   end
 
   # The checks run before and after the change: { "before" => { "rspec" => { passed:, output: } } }
@@ -140,8 +140,12 @@ class Run < ApplicationRecord
                   .group_by(&:first).transform_values { it.map(&:last) }
   end
 
-  # Where runs leave their files. Tests get their own place.
-  def self.root = Rails.env.test? ? Rails.root.join("tmp/runs") : DataDir.path.join("runs")
+  # Where runs leave their files. Tests get their own place, and a sample's files are in the code.
+  def self.root
+    return Rails.root.join("samples/runs") if Current.sample
+
+    Rails.env.test? ? Rails.root.join("tmp/runs") : DataDir.path.join("runs")
+  end
   def record_path = record && self.class.root.join(record)
 
   private

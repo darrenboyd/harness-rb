@@ -1,0 +1,21 @@
+diff --git a/Gemfile.lock b/Gemfile.lock
+index b71e04d..5c08e2a 100644
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -188,7 +188,8 @@ GEM
+     ostruct (0.6.3)
+     parallel (1.27.0)
+-    pagy (9.4.0)
++    pagy (43.8.9)
++      yaml
+     parser (3.3.10.0)
+       ast (~> 2.4.1)
+       racc
+@@ -312,6 +313,7 @@ GEM
+     websocket-extensions (0.1.5)
+     xpath (3.2.0)
+       nokogiri (~> 1.8)
++    yaml (0.4.0)
+     zeitwerk (2.7.4)
+ 
+ PLATFORMS
