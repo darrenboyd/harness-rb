@@ -98,11 +98,15 @@ RSpec.describe "The sample harness", signed_out: true do
     expect(response).to redirect_to(new_session_path)
   end
 
-  it "is filled by one command, which empties it first and so can be run again" do
+  it "is filled by one command, which empties it first and so can be run again, with every address unchanged" do
     require "rake"
     Rails.application.load_tasks if Rake::Task.tasks.empty?
 
     2.times { expect { Rake::Task["harness:samples"].execute }.to output(/1 project, 3 pieces of work, 3 runs, 47 events/).to_stdout }
+
+    # Each sample keeps its address however often that is done.
+    expect(among_samples { [ WorkItem.order(:id).pluck(:id, :title).last, Run.order(:id).pluck(:id, :record).last, JobRecord.pluck(:id) ] })
+      .to eq([ [ 3, "stripe 15.2.0 → 16.0.0" ], [ 3, "r-pagy" ], [ 1 ] ])
   end
 end
 
