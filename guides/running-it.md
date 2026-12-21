@@ -77,5 +77,8 @@ piece of work's story, without signing in. A visitor is shown a project's public
 its own, no link to GitHub, no button, and nothing a person typed or a tool printed. The pages for
 a run, a job and the budgets need a person to sign in, and so does anything that changes anything.
 
+A note at the top of each page tells a visitor what they are reading and what has been left out.
+Set `HARNESS_ABOUT_URL` to add a link from it to wherever explains how the harness is built.
+
 A page is private until its controller says `open_to_visitors`, and `spec/requests/visitors_spec.rb`
 fails if a page answers a visitor without being listed there, or shows one a real name.

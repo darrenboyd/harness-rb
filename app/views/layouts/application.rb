@@ -37,6 +37,7 @@ class Views::Layouts::Application < Views::Base
             end
           end
         end
+        render Components::VisitorNote.new(about: ENV["HARNESS_ABOUT_URL"]) if visitor?
         main(class: "mx-auto max-w-6xl px-4 py-8") { yield }
       end
     end

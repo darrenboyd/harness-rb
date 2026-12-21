@@ -102,6 +102,34 @@ RSpec.describe "A visitor, who hasn't signed in", signed_out: true do
     expect(response.body).to include("project #{project.id}")
     expect(response.body).not_to include(MARK)
   end
+
+  describe "the note at the top of each page" do
+    around do |example|
+      was = ENV["HARNESS_ABOUT_URL"]
+      example.run
+    ensure
+      was ? ENV["HARNESS_ABOUT_URL"] = was : ENV.delete("HARNESS_ABOUT_URL")
+    end
+
+    it "says what this is and what is left out, on every open page, and links to where it is explained" do
+      ENV["HARNESS_ABOUT_URL"] = "https://example.com/the-guide"
+
+      [ root_path, detector_path, work_path, work_item_path(item) ].each do |path|
+        get path
+        expect(response.body).to include("You are reading a working harness", "appear under other names", 'href="https://example.com/the-guide"')
+      end
+      expect(response.body).not_to include("Needs you")
+    end
+
+    it "has no link when there is nowhere to send them" do
+      ENV.delete("HARNESS_ABOUT_URL")
+
+      get root_path
+
+      expect(response.body).to include("You are reading a working harness", "Waiting for a person")
+      expect(response.body).not_to include("How it is built")
+    end
+  end
 end
 
 RSpec.describe "A person, who has signed in" do
@@ -114,6 +142,6 @@ RSpec.describe "A person, who has signed in" do
     get work_path
 
     expect(response.body).to include(">shop<", "https://github.com/acme/shop/pull/7", "Try again", "dana@example.com")
-    expect(response.body).not_to include("library")
+    expect(response.body).not_to include("library", "You are reading a working harness")
   end
 end

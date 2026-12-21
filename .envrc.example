@@ -15,6 +15,10 @@ export HARNESS_GITHUB_APP_KEY_PATH=
 #   export HARNESS_DOCKER_HOST=ssh://harness@worker-machine
 export HARNESS_DOCKER_HOST=
 
+# Optional. Where a visitor who hasn't signed in can read how this is built: the note at the top of
+# each page links to it. Left unset, the note has no link.
+export HARNESS_ABOUT_URL
+
 # Deploying only (bin/kamal reads these through .kamal/secrets).
 # The production database URL: a role that owns the harness's databases on your Postgres server.
 export HARNESS_DATABASE_URL=
