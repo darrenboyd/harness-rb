@@ -74,7 +74,8 @@ Dir.mktmpdir("harness-propose") do |dir|
   puts git.("show", "--stat", "--format=commit %h by %an%n%n%B", "HEAD")
   # The body records the commit the harness pushed. A later refresh replaces the branch only if
   # it still points there, so it can never throw away something a person added.
-  body = "#{proposal.body.rstrip}\n<!-- harness-head: #{git.("rev-parse", "HEAD").strip} -->\n"
+  with_head = ->(text) { "#{text.rstrip}\n<!-- harness-head: #{git.("rev-parse", "HEAD").strip} -->\n" }
+  body = with_head.(proposal.body)
 
   # Checked here, by the code that holds the credential, and not only by whoever called it.
   abort "refusing to push: the harness is stopped (#{File.read(STOP).strip})" if push && File.exist?(STOP)
@@ -85,9 +86,13 @@ Dir.mktmpdir("harness-propose") do |dir|
     # The run has to be a redoing of what this pull request is for. It may do less of it: when
     # one gem of a family has a newer release, the rest are redone without it. So the branch keeps
     # the name it was given, whatever this run would have called it.
-    answers = pr["body"].to_s.scan(/<!-- harness-key: (\S+) -->/).flatten
+    # The project's batch is the exception: it is replaced by a batch, with whatever gems are
+    # routine today (Proposal#refusal_to_replace).
     ours = pr.dig("head", "ref").to_s.start_with?(BRANCH_PREFIX) && pr.dig("head", "repo", "full_name") == "#{OWNER}/#{REPO}"
-    abort "refusing to refresh ##{refresh}: it isn't for #{(proposal.keys - answers).join(", ")}" unless ours && (proposal.keys - answers).empty?
+    abort "refusing to refresh ##{refresh}: it is not a pull request of the harness's on this repo" unless ours
+    refusal = proposal.refusal_to_replace(pr["body"])
+    abort "refusing to refresh ##{refresh}: #{refusal}" if refusal
+    body = with_head.(proposal.body(previous: pr["body"].to_s.scan(/<!-- harness-move: (\S+) (\S+) -->/).to_h)) if proposal.batch?
     branch = pr.dig("head", "ref")
     left_at = pr["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
     abort "refusing to refresh ##{refresh}: its branch isn't as the harness left it" unless left_at && left_at == pr.dig("head", "sha")

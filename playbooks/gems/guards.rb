@@ -21,6 +21,8 @@ module Guards
 
   # Lines a version bump may change in a lockfile: a resolved gem, one of its dependencies, or a
   # checksum. Anything else (a source URL, a git remote, the platforms) is not a version bump.
+  # How big a step is, smallest first. A step the plan didn't name is bigger than any of them.
+  STEPS = %w[patch minor major].freeze
   LOCK_LINE = /\A[-+](?: {4}\S+ \(\S+\)| {6}\S+(?: \(.+\))?| {2}\S+ \(\S+\) sha256=\h+)\s*\z/
 
   module_function
@@ -57,9 +59,24 @@ module Guards
       # The detector's target is the most a gem may move. Bundler may settle on less.
       guard("every planned gem moved forward, and no further than its target", plan["gems"].reject { |g| moves.any? { |m| m[:name] == g["name"] && m[:to] && Gem::Version.new(m[:to]) > Gem::Version.new(g["installed"]) && Gem::Version.new(m[:to]) <= Gem::Version.new(g["target"]) } }) { |bad| "not within range: #{bad.map { |g| g["name"] }.join(", ")}" },
       guard("every other gem that moved is tied to a planned one", moves.select { |m| m[:why] == "unexplained" }) { |bad| "unexplained: #{bad.map { |m| "#{m[:name]} #{m[:from]} -> #{m[:to]}" }.join(", ")}" },
-      guard("no gem went backwards", moves.select { |m| m[:from] && m[:to] && Gem::Version.new(m[:to]) < Gem::Version.new(m[:from]) }) { |bad| "downgraded: #{bad.map { |m| m[:name] }.join(", ")}" }
+      guard("no gem went backwards", moves.select { |m| m[:from] && m[:to] && Gem::Version.new(m[:to]) < Gem::Version.new(m[:from]) }) { |bad| "downgraded: #{bad.map { |m| m[:name] }.join(", ")}" },
+      # The tier came from the size of step the worker reported. Here the size is read from the
+      # lockfile itself: a gem let through at a low tier as a patch must have moved by a patch.
+      guard("no gem at a low tier took a bigger step than the plan named", bigger_steps(plan, moves)) { |bad| "bigger than planned: #{bad.join(", ")}" },
+      guard("a batch holds only routine gems", plan["batch"] ? plan["gems"].reject { |g| g["tier"].is_a?(Integer) && g["tier"] <= 1 } : []) { |bad| "not routine: #{bad.map { |g| g["name"] }.join(", ")}" }
     ]
     { passed: results.all? { |r| r[:passed] }, tier: tier, tier_raised_because: raised, files: files, moves: moves, guards: results }
+  end
+
+  # Planned gems below tier 2 whose move in the lockfile is a bigger step than the plan named for
+  # them, or whose planned step isn't one of the three known sizes. A gem that didn't move at all
+  # is another guard's business.
+  def bigger_steps(plan, moves)
+    plan["gems"].select { |g| (g["tier"] || plan["tier"]) < 2 }.filter_map do |g|
+      move = moves.find { |m| m[:name] == g["name"] && m[:from] && m[:to] } or next
+      allowed, took = STEPS.index(g["distance"]), STEPS.index(move[:distance])
+      "#{g["name"]} #{move[:from]} -> #{move[:to]} is #{move[:distance]}, planned as #{g["distance"].inspect}" unless allowed && took <= allowed
+    end
   end
 
   def guard(name, offenders)
