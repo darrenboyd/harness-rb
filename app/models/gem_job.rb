@@ -193,6 +193,19 @@ class GemJob
     end
     return run.finish(failed || "not_moved", detail: output) if outcome == "not_moved"
 
+    # A batch is never repaired: a model's change among twenty gems is no longer routine. The
+    # gems it held are tried one at a time instead, which is what "batch_broke" tells the next
+    # decision. Redoing an open batch with nothing new in it is a refresh like any other.
+    if outcome == "broke" && decision.batch
+      say "  the batch broke a check; no model repairs a batch"
+      return run.finish("refresh_failed", detail: output) if refreshing && decision.added.blank?
+
+      run.finish("batch_broke", detail: output)
+      # The gems a redo was bringing in were never in the pull request, so they aren't in review.
+      added = decision.candidates.select { decision.added.to_a.include?(it["name"]) }.map { it["key"] }
+      return items.select { added.include?(it.key) }.each { it.update!(state: "queued") }
+    end
+
     if outcome == "broke"
       if @repairs_left.zero?
         say "  broke a check; the repair allowance for this run is used up, so it's parked"
