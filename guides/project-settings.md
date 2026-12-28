@@ -20,6 +20,10 @@ checks:
 sensitive:
   - stripe
 
+# Gems that always get a pull request of their own, never a place in the batch of routine updates.
+alone:
+  - pg
+
 # What a green result does not tell a reviewer. Printed in every pull request.
 not_verified:
   - Payments (the specs stub every call)
@@ -30,6 +34,7 @@ not_verified:
 | `setup` | Required. One line, at most 300 characters. |
 | `checks` | Required, at least one. Names are lowercase letters, digits and underscores. Each command is one line. |
 | `sensitive` | Optional list of gem names. |
+| `alone` | Optional list of gem names. Each must be a gem in the lockfile. |
 | `not_verified` | Optional list of one-line notes, at most 200 characters each. |
 
 Any other setting, or a value of the wrong shape, stops the project's work with a message.

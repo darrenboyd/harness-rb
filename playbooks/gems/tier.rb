@@ -9,6 +9,9 @@
 #   2  minor to a runtime gem; any major;
 #      anything with an advisory                  -> pull request, draft, flagged for a person
 #   3  Rails, and the project's sensitive list    -> not attempted, only reported
+#
+# Tiers 0 and 1 are routine: they go together in the project's one batch, unless the project
+# says a gem always gets a pull request of its own.
 module Tier
   RAILS = %w[rails railties actioncable actionmailbox actionmailer actionpack actiontext actionview
              activejob activemodel activerecord activestorage activesupport].freeze
@@ -25,7 +28,8 @@ module Tier
     tier = case candidate["distance"]
     when "major" then 2
     when "minor" then runtime ? 2 : 1
-    else runtime ? 1 : 0
+    when "patch" then runtime ? 1 : 0
+    else return [2, ["a step of unknown size (#{candidate["distance"].inspect}), #{where}"]] # unknown is never the small one
     end
     reasons = ["#{candidate["distance"]}, #{where}"]
     if candidate["advisories"].any?
@@ -34,5 +38,11 @@ module Tier
     end
     reasons << "inside the cooldown, allowed because it fixes an advisory" if candidate["cooldown_bypass"]
     [tier, reasons]
+  end
+
+  # May this candidate go in the project's batch? Only what the table above calls ready, and not
+  # a gem on the project's `alone` list. Anything without a tier is not routine.
+  def self.routine?(candidate, alone: [])
+    !candidate["tier"].nil? && candidate["tier"] <= 1 && !alone.include?(candidate["name"])
   end
 end

@@ -12,6 +12,7 @@ require "json"
 #     rspec: bundle exec rspec
 #     audit: bin/bundler-audit check     # the check named `audit` is the advisory check
 #   sensitive: [anthropic]
+#   alone: [pg]                         # always its own pull request, never in the batch
 #   not_verified:
 #     - External services (they are stubbed)
 #
@@ -26,7 +27,7 @@ module ProjectConfig
   Invalid = Class.new(StandardError)
 
   FILE = ".harness.yml"
-  KEYS = %w[setup checks sensitive not_verified].freeze
+  KEYS = %w[setup checks sensitive alone not_verified].freeze
 
   module_function
 
@@ -62,6 +63,7 @@ module ProjectConfig
       "setup" => line!("setup", data["setup"]),
       "checks" => checks.map { |check, command| { "name" => check, "command" => command } },
       "sensitive" => list!("sensitive", data.fetch("sensitive", []) || []) { |gem| gem.match?(/\A[A-Za-z0-9_.-]+\z/) },
+      "alone" => list!("alone", data.fetch("alone", []) || []) { |gem| gem.match?(/\A[A-Za-z0-9_.-]+\z/) },
       # These lines are printed in pull requests, where the harness also keeps hidden markers of
       # its own, so a note may not contain a comment.
       "not_verified" => list!("not_verified", data.fetch("not_verified", []) || []) { |note| !note.include?("<!--") && !note.include?("\n") && note.size <= 200 }
