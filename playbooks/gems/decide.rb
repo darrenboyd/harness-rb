@@ -12,7 +12,7 @@ require "time"
 #               "merged", "closed"), number, the keys they answer and the gems they move, and for
 #               an open one how far behind main it is, whether main already has what it
 #               proposes, whether what main changed could affect it, and whether its branch is
-#               still as the harness left it
+#               still as the harness left it. One of them may be the project's batch (:batch)
 #   ledger      what earlier runs of the job tried: key => [{ "outcome", "at", "run", "gems" }, ...]
 #               (Run.history, from the runs table). A person asking for parked work to be tried
 #               again is an entry too, with the outcome "retry": coming after the run that
@@ -20,8 +20,11 @@ require "time"
 module Decide
   RETRY_NOT_MOVED_AFTER = 7 * 86_400 # ask bundler again weekly; its answer changes only when other gems do
   OPEN_PULLS_CAP = 3                 # more unreviewed pull requests than this helps nobody; a fix for an advisory is opened anyway
+  QUIET_AFTER_CLOSED_BATCH = 7 * 86_400 # a person closing the batch turns no gem down; it buys a week without one
 
-  Decision = Struct.new(:candidates, :action, :reason, :pull) do
+  # batch: this is the project's batch of routine upgrades. added: the gems a redo of the batch
+  # brings into it, which is what the redo is for.
+  Decision = Struct.new(:candidates, :action, :reason, :pull, :batch, :added) do
     def names = candidates.map { |c| c["name"] }
     def keys = candidates.map { |c| c["key"] }
   end
@@ -64,12 +67,19 @@ module Decide
       next ds.first if ds.one?
       Decision.new(ds.flat_map(&:candidates), :attempt, "a family, attempted together: #{ds.map { |d| "#{d.names.first} #{d.reason}" }.join("; ")}")
     end
-    rest += attempts
+
+    # Everything routine goes together, in the project's one batch (playbooks/gems/tier.rb): one
+    # pull request to read where there would have been one for each gem.
+    routine, attempts = attempts.partition { |d| d.candidates.all? { |c| c["routine"] && !alone?(c, ledger) } }
+    batched = batch(routine, rest, pulls, open_pulls, ledger, now) # may take decisions out of rest
+    rest += attempts + batched
 
     # A pull request that answers several pieces of work is refreshed, or brought up to date,
-    # once, as one piece.
+    # once, as one piece. The batch is still the batch when it is main that asks for the redo.
     refresh, rest = rest.partition { |d| %i[refresh update].include?(d.action) }
-    refresh = refresh.group_by(&:pull).map { |number, ds| Decision.new(ds.flat_map(&:candidates), ds.first.action, ds.first.reason, number) }
+    refresh = refresh.group_by(&:pull).map do |number, ds|
+      Decision.new(ds.flat_map(&:candidates), ds.first.action, ds.first.reason, number, open_pulls.any? { |p| p[:number] == number && p[:batch] } || nil, ds.first.added)
+    end
 
     # Finish what's started before starting anything new. Then lowest risk first, and no more
     # open pull requests than the cap. A refresh opens nothing, so it doesn't count against it,
@@ -98,16 +108,19 @@ module Decide
       return refresh(pull, ledger[key]) if pull[:behind].to_i.positive?
       return [:skip, "already proposed in ##{pull[:number]}"]
     end
-    if (pull = pulls.find { |p| p[:keys].include?(key) })
+    # A person who closes a pull request has turned that version down. Closing the batch turns
+    # nothing down: nobody can say no to twenty gems at once and mean each of them.
+    if (pull = pulls.find { |p| p[:keys].include?(key) && !(p[:state] == "closed" && p[:batch]) })
       return [:skip, "##{pull[:number]} was closed without merging; not proposing this version again"] if pull[:state] == "closed"
     end
-    if (pull = open_pulls.find { |p| p[:moves].include?(name) })
+    # The batch moving an older version doesn't settle it: the batch is done again with this one.
+    if (pull = open_pulls.find { |p| p[:moves].include?(name) && !(p[:batch] && candidate["routine"]) })
       return [:skip, "##{pull[:number]} already moves it"]
     end
 
     history = ledger[key] || []
     last = history.last
-    return [:attempt, "#{candidate["tier_reasons"].join("; ")}; alone, since #{last["run"]} couldn't do its family together"] if alone?(candidate, ledger)
+    return [:attempt, "#{candidate["tier_reasons"].join("; ")}; alone, since #{last["run"]} couldn't do it together with others"] if alone?(candidate, ledger)
     case last && last["outcome"]
     when "not_moved"
       wait = RETRY_NOT_MOVED_AFTER - (now - Time.parse(last["at"]))
@@ -120,12 +133,47 @@ module Decide
     [:attempt, candidate["tier_reasons"].join("; ")]
   end
 
-  # Was this gem last tried with others of its family, and held up by one of them? All it takes is
-  # one that bundler won't move. Then each is tried by itself, once, and what comes of that counts.
+  # Was this gem last tried with others, in a family or a batch, and held up by one of them? All
+  # it takes is one that bundler won't move, or one that breaks a check in a batch. Then each is
+  # tried by itself, once, and what comes of that counts.
   # Gems with advisories aren't: they were together because none can pass alone.
   def alone?(candidate, ledger)
     last = (ledger[candidate["key"]] || []).last
-    !last.nil? && last["gems"].to_i > 1 && %w[not_moved refused].include?(last["outcome"]) && candidate["advisories"].empty?
+    !last.nil? && last["gems"].to_i > 1 && %w[not_moved refused batch_broke].include?(last["outcome"]) && candidate["advisories"].empty?
+  end
+
+  # The project's batch, from the routine upgrades that could be attempted today. `rest` is every
+  # other decision, and may be changed: when an open batch is done again, the decisions about
+  # the gems already in it are taken out, and they are redone with the new ones as one piece.
+  #
+  # There is one batch for a project. While it is open, a routine gem that turns up joins it:
+  # the same pull request is done again with every gem. Not when someone else has pushed to its
+  # branch, and not when it is parked for a person: then the new gems wait, and no second batch
+  # is opened beside it.
+  def batch(routine, rest, pulls, open_pulls, ledger, now)
+    return [] if routine.empty?
+
+    candidates = routine.flat_map(&:candidates)
+    names = candidates.map { |c| c["name"] }.sort.join(", ")
+    wait = ->(why) { [Decision.new(candidates, :wait, why, nil, true)] }
+
+    if (open = open_pulls.find { |p| p[:batch] })
+      number = open[:number]
+      return wait.("##{number} is this project's batch, and its branch was changed by someone else; these wait until it is merged or closed") unless open[:harness_head] && open[:harness_head] == open[:head]
+
+      members = rest.select { |d| (d.keys & open[:keys]).any? }
+      return wait.("##{number} is this project's batch, and it is waiting for a person; these wait with it") if members.any? { |d| d.action == :parked }
+
+      rest.reject! { |d| members.include?(d) }
+      return [Decision.new(members.flat_map(&:candidates) + candidates, :refresh, "routine, and ##{number} is this project's batch; doing it again to include #{names}", number, true, candidates.map { |c| c["name"] })]
+    end
+
+    closed = pulls.select { |p| p[:batch] && p[:state] == "closed" && !p[:closed_by_harness] && p[:closed_at] }.map { |p| [Time.parse(p[:closed_at]), p[:number]] }.max
+    if closed && (left = QUIET_AFTER_CLOSED_BATCH - (now - closed.first)).positive?
+      return wait.("the batch ##{closed.last} was closed without merging on #{closed.first.utc.strftime("%Y-%m-%d")}; no new batch for #{(left / 86_400).ceil} more days")
+    end
+
+    [Decision.new(candidates, :attempt, "routine; together as this project's batch: #{names}", nil, true)]
   end
 
   # An open pull request that main has moved past. Its checks and its evidence describe a main

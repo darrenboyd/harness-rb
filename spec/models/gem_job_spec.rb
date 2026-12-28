@@ -250,6 +250,75 @@ RSpec.describe GemJob do
     end
   end
 
+  context "when the work is routine" do
+    let(:candidates) { [ candidate("puma").merge("routine" => true), candidate("uri").merge("routine" => true) ] }
+
+    it "attempts it all as one run and proposes one pull request" do
+      job(push: true).call
+
+      expect(commands.select { it.first == "playbooks/gems/attempt" }).to eq([ [ "playbooks/gems/attempt", detection_path, "--batch", "puma", "uri" ] ])
+      expect(Run.sole).to have_attributes(kind: "attempt", outcome: "proposed")
+      expect(WorkItem.pluck(:state)).to eq(%w[in_review in_review])
+    end
+
+    it "never hands a batch that broke to an agent, and puts its gems back in the queue" do
+      answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+      job(push: true).call
+
+      expect(commands.map(&:first)).not_to include("playbooks/gems/repair", "gate/propose")
+      expect(Run.sole).to have_attributes(kind: "attempt", outcome: "batch_broke")
+      expect(WorkItem.pluck(:state)).to eq(%w[queued queued])
+      expect(output.string).to include("no model repairs a batch")
+    end
+
+    it "tries the gems of a batch that broke one at a time the next day, each handled as a single gem is" do
+      answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+      job(push: true).call
+      commands.clear
+      answers["playbooks/gems/attempt"] = [ "%{id}  clean  (tier 1, no model)\n", true ]
+      job(push: true).call
+
+      expect(commands.select { it.first == "playbooks/gems/attempt" }.map { it.drop(2) }).to eq([ %w[puma], %w[uri] ]) # and no --batch
+      expect(Run.order(:id).pluck(:outcome)).to eq(%w[batch_broke proposed proposed])
+    end
+
+    context "and the project's batch is already open" do
+      let(:candidates) { [ candidate("puma").merge("routine" => true), candidate("uri").merge("routine" => true) ] }
+      let(:pulls) { [ { number: 34, state: "open", keys: [ KEY ], moves: [ "puma" ], behind: 0, head: "abc", harness_head: "abc", batch: true, url: "https://example/pull/34" } ] }
+
+      it "does the batch again with the new gem, in the same pull request" do
+        answers["gate/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
+        job(push: true).call
+
+        expect(commands.last(2)).to eq([ [ "playbooks/gems/attempt", detection_path, "--batch", "puma", "uri" ], [ "gate/propose", Run.sole.record_path.to_s, "--refresh", "34", "--push" ] ])
+        expect(Run.sole).to have_attributes(kind: "refresh", outcome: "refreshed")
+      end
+
+      it "leaves the open batch as it is when the new gem breaks it, and queues the new gem to be tried alone" do
+        answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+        job(push: true).call
+
+        expect(commands.map(&:first)).not_to include("playbooks/gems/repair", "gate/propose")
+        expect(Run.sole.outcome).to eq("batch_broke")
+        expect(WorkItem.order(:key).pluck(:key, :state)).to eq([ [ KEY, "in_review" ], [ "shop:gem:uri:1.0.1", "queued" ] ])
+      end
+    end
+
+    context "and the open batch is behind main with nothing new to include" do
+      let(:candidates) { [ candidate("puma").merge("routine" => true) ] }
+      let(:pulls) { [ { number: 34, state: "open", keys: [ KEY ], moves: [ "puma" ], behind: 2, head: "abc", harness_head: "abc", batch: true, url: "https://example/pull/34" } ] }
+
+      it "parks it for a person when it can't be done again, with no agent" do
+        answers["playbooks/gems/attempt"] = [ "%{id}  broke\n", true ]
+        job(push: true).call
+
+        expect(commands.map(&:first)).not_to include("playbooks/gems/repair")
+        expect(Run.sole.outcome).to eq("refresh_failed")
+        expect(WorkItem.sole.state).to eq("needs_human")
+      end
+    end
+  end
+
   context "when an open pull request is behind main" do
     let(:pulls) { [ { number: 34, state: "open", keys: [ KEY ], moves: [ "puma" ], behind: 2, head: "abc", harness_head: "abc", url: "https://example/pull/34" } ] }
 

@@ -206,4 +206,173 @@ class DecideTest < Minitest::Test
       refute_includes Decide.call(candidates: [candidate("puma")], pulls: [p], ledger: {}, now: NOW).map(&:action), :close
     end
   end
+
+  # The batch: everything routine in a project goes in one pull request.
+
+  def routine(name, target = "1.0.1", tier: 1) = candidate(name, target, tier: tier).merge("routine" => true)
+  def key(name, target = "1.0.1") = "shop:gem:#{name}:#{target}"
+  def batch_pull(number, state, names, **more) = pull(number, state, keys: names.map { key(it) }, moves: names, batch: true, **more)
+  def decisions(candidates, pulls: [], ledger: {}) = Decide.call(candidates: candidates, pulls: pulls, ledger: ledger, now: NOW)
+
+  def test_everything_routine_goes_together_as_one_piece
+    all = decisions([routine("uri"), candidate("puma", tier: 2), routine("rubocop", tier: 0), routine("pg")])
+    batch = all.find(&:batch)
+
+    assert_equal [%w[pg rubocop uri], :attempt], [batch.names.sort, batch.action]
+    assert_match(/together as this project's batch: pg, rubocop, uri/, batch.reason)
+    assert_equal [%w[puma]], (all - [batch]).map(&:names)
+  end
+
+  def test_one_routine_gem_is_still_a_batch
+    batch = decisions([routine("uri")]).first
+
+    assert_equal [%w[uri], :attempt, true], [batch.names, batch.action, batch.batch]
+  end
+
+  def test_a_gem_that_is_not_routine_never_joins_the_batch
+    all = decisions([routine("uri"), candidate("puma"), candidate("rack", tier: 2, advisories: [{ "id" => "GHSA-x" }]), candidate("rails", tier: 3), candidate("json", nil)])
+
+    assert_equal %w[uri], all.find(&:batch).names
+    assert_equal({ "rack" => :attempt, "puma" => :attempt, "rails" => :report, "json" => :held }, (all.reject(&:batch)).to_h { [it.names.first, it.action] })
+  end
+
+  def test_a_family_joins_the_batch_only_when_every_member_is_routine
+    whole = decisions([routine("uri"), family("rspec-core").merge("routine" => true), family("rspec-mocks").merge("routine" => true)])
+    assert_equal [%w[rspec-core rspec-mocks uri]], whole.map { it.names.sort }
+
+    mixed = decisions([routine("uri"), family("rspec-core").merge("routine" => true), family("rspec-mocks", tier: 2)])
+    assert_equal [[%w[uri], true], [%w[rspec-core rspec-mocks], nil]], mixed.map { [it.names.sort, it.batch] }
+  end
+
+  def test_a_batch_counts_once_against_the_cap
+    open = (1..2).map { pull(it, "open") }
+    result = decisions([routine("aaa"), routine("bbb"), routine("ccc"), candidate("puma")], pulls: open)
+
+    assert_equal [[%w[aaa bbb ccc], :attempt], [%w[puma], :wait]], result.map { [it.names.sort, it.action] }
+  end
+
+  def test_a_batch_waits_like_anything_else_when_the_cap_is_reached
+    batch = decisions([routine("aaa"), routine("bbb")], pulls: (1..3).map { pull(it, "open") }).first
+
+    assert_equal [:wait, true], [batch.action, batch.batch]
+  end
+
+  def test_a_routine_gem_that_turns_up_joins_the_open_batch_which_is_done_again
+    open = batch_pull(9, "open", %w[uri pg])
+    all = decisions([routine("uri"), routine("pg"), routine("rubocop", tier: 0)], pulls: [open])
+
+    assert_equal 1, all.size
+    redo_ = all.first
+    assert_equal [:refresh, 9, true, %w[rubocop]], [redo_.action, redo_.pull, redo_.batch, redo_.added]
+    assert_equal %w[pg rubocop uri], redo_.names.sort
+    assert_match(/#9 is this project's batch; doing it again to include rubocop/, redo_.reason)
+  end
+
+  def test_a_newer_version_of_a_gem_in_the_open_batch_is_taken_into_it
+    open = batch_pull(9, "open", %w[uri pg])
+    redo_ = decisions([routine("uri", "1.0.2"), routine("pg")], pulls: [open]).first
+
+    assert_equal [:refresh, 9, %w[uri]], [redo_.action, redo_.pull, redo_.added]
+    assert_equal [key("pg"), key("uri", "1.0.2")], redo_.keys.sort
+  end
+
+  def test_a_newer_version_that_is_not_routine_stays_out_and_the_batch_is_left
+    open = batch_pull(9, "open", %w[uri pg])
+    result = decide([candidate("uri", "1.1.0", tier: 2), routine("pg")], pulls: [open])
+
+    assert_equal({ "uri" => [:skip, "#9 already moves it"], "pg" => [:skip, "already proposed in #9"] }, result)
+  end
+
+  def test_an_open_batch_with_nothing_new_is_left_alone_or_refreshed_like_any_other
+    assert_equal [[%w[pg uri], :skip]], decisions([routine("uri"), routine("pg")], pulls: [batch_pull(9, "open", %w[uri pg])]).group_by(&:action).map { |action, ds| [ds.flat_map(&:names).sort, action] }
+
+    behind = decisions([routine("uri"), routine("pg")], pulls: [batch_pull(9, "open", %w[uri pg], behind: 2)])
+    assert_equal [[%w[pg uri], :refresh, 9, true]], behind.map { [it.names.sort, it.action, it.pull, it.batch] }
+    assert_nil behind.first.added
+    assert_nil decisions([candidate("uri")], pulls: [pull(7, "open", keys: [key("uri")], moves: %w[uri], behind: 2)]).first.batch
+  end
+
+  def test_a_redo_to_include_a_gem_is_one_piece_with_a_refresh_main_asked_for
+    open = batch_pull(9, "open", %w[uri pg], behind: 2, unaffected: true)
+    all = decisions([routine("uri"), routine("pg"), routine("rubocop", tier: 0)], pulls: [open])
+
+    assert_equal [[%w[pg rubocop uri], :refresh, 9, %w[rubocop]]], all.map { [it.names.sort, it.action, it.pull, it.added] }
+  end
+
+  def test_no_second_batch_is_opened_while_someone_else_has_changed_the_open_one
+    open = batch_pull(9, "open", %w[uri], head: "def")
+    result = decide([routine("uri"), routine("rubocop", tier: 0)], pulls: [open])
+
+    assert_equal :wait, result["rubocop"].first
+    assert_match(/#9 is this project's batch, and its branch was changed by someone else/, result["rubocop"].last)
+    assert_equal :skip, result["uri"].first
+  end
+
+  def test_new_routine_gems_wait_while_the_open_batch_is_parked_for_a_person
+    open = batch_pull(9, "open", %w[uri], behind: 1)
+    ledger = { key("uri") => [{ "outcome" => "refresh_failed", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 1 }] }
+    result = decide([routine("uri"), routine("rubocop", tier: 0)], pulls: [open], ledger: ledger)
+
+    assert_equal %i[parked wait], [result["uri"].first, result["rubocop"].first]
+    assert_match(/waiting for a person/, result["rubocop"].last)
+  end
+
+  def test_a_batch_that_broke_is_tried_one_gem_at_a_time_and_never_parked
+    broke = ->(name) { [key(name), [{ "outcome" => "batch_broke", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 3 }]] }
+    all = decisions([routine("uri"), routine("pg"), routine("rubocop", tier: 0)], ledger: %w[uri pg rubocop].to_h(&broke))
+
+    assert_equal [%w[pg], %w[rubocop], %w[uri]], all.map(&:names).sort
+    assert all.none?(&:batch)
+    assert_equal %i[attempt attempt attempt], all.map(&:action)
+    assert_match(/alone, since a1 couldn't do it together with others/, all.first.reason)
+  end
+
+  def test_gems_tried_alone_after_a_batch_broke_stay_out_of_the_next_batch_but_new_ones_form_one
+    ledger = { key("uri") => [{ "outcome" => "batch_broke", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 2 }] }
+    all = decisions([routine("uri"), routine("pg"), routine("rubocop", tier: 0)], ledger: ledger)
+
+    assert_equal [[%w[pg rubocop], true], [%w[uri], nil]], all.map { [it.names.sort, it.batch] }.sort_by(&:first)
+  end
+
+  def test_a_gem_that_broke_alone_after_the_batch_is_parked_and_out_of_the_batch
+    ledger = { key("uri") => [{ "outcome" => "batch_broke", "at" => "2026-12-04T10:00:00Z", "run" => "a1", "gems" => 2 },
+                              { "outcome" => "broke", "at" => "2026-12-05T10:00:00Z", "run" => "a2", "gems" => 1 }] }
+    result = decide([routine("uri"), routine("pg")], ledger: ledger)
+
+    assert_equal %i[parked attempt], [result["uri"].first, result["pg"].first]
+  end
+
+  def test_closing_the_batch_turns_no_gem_down_and_buys_a_week_of_quiet
+    closed = batch_pull(9, "closed", %w[uri pg], closed_at: "2026-12-03T12:00:00Z")
+    batch = decisions([routine("uri"), routine("pg")], pulls: [closed]).first
+
+    assert_equal [:wait, %w[pg uri]], [batch.action, batch.names.sort]
+    assert_match(/the batch #9 was closed without merging on 2026-12-03; no new batch for 4 more days/, batch.reason)
+
+    later = Decide.call(candidates: [routine("uri"), routine("pg")], pulls: [closed], ledger: {}, now: Time.parse("2026-12-10T12:00:01Z")).first
+    assert_equal [:attempt, true], [later.action, later.batch]
+  end
+
+  def test_closing_a_single_pull_request_still_turns_that_version_down
+    closed = pull(9, "closed", keys: [key("uri")], moves: %w[uri], closed_at: "2026-12-03T12:00:00Z")
+
+    assert_equal [:skip, "#9 was closed without merging; not proposing this version again"], decide([routine("uri")], pulls: [closed])["uri"]
+  end
+
+  def test_a_batch_the_harness_closed_because_main_overtook_it_buys_no_quiet
+    closed = batch_pull(9, "closed", %w[uri], closed_at: "2026-12-05T12:00:00Z", closed_by_harness: true)
+
+    assert_equal :attempt, decisions([routine("rubocop", tier: 0)], pulls: [closed]).first.action
+  end
+
+  def test_a_single_pull_request_already_open_for_a_routine_gem_is_left_to_finish
+    open = pull(7, "open", keys: [key("uri")], moves: %w[uri])
+    result = decisions([routine("uri"), routine("pg")], pulls: [open])
+
+    assert_equal [[%w[pg], :attempt, true], [%w[uri], :skip, nil]], result.map { [it.names, it.action, it.batch] }.sort_by(&:first)
+  end
+
+  def test_without_the_routine_fact_nothing_is_batched
+    assert decisions([candidate("uri"), candidate("pg", tier: 0)]).none?(&:batch)
+  end
 end

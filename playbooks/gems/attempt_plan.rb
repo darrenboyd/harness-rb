@@ -5,6 +5,10 @@
 #
 #   ruby attempt_plan.rb <detection.json> <gem> [<gem>...]   # prints the plan as JSON
 #   ruby attempt_plan.rb <detection.json> --lift-hold <gem>  # re-check a Gemfile version hold
+#   ruby attempt_plan.rb <detection.json> --batch <gem>...   # the project's batch of routine upgrades
+#
+# A batch is made only of gems the tiered detection calls routine. One that isn't refuses the
+# whole plan: what goes in a batch is decided by the tier rules, never by whoever names the gems.
 #
 # A hold is a requirement in the Gemfile that keeps a gem back, put there for a reason that may no
 # longer be true. Lifting one is always tier 2: a person decided on it, so a person looks.
@@ -12,6 +16,8 @@
 require "json"
 
 lift = ARGV.delete("--lift-hold")
+batch = ARGV.delete("--batch")
+abort "refusing: a batch never lifts a hold" if lift && batch
 path, *names = ARGV
 abort "usage: attempt_plan.rb <detection.json> <gem> [<gem>...]" if names.empty?
 detection = JSON.parse(File.read(path))
@@ -26,11 +32,12 @@ gems = names.map do |name|
   abort "refusing: #{name} has no target (#{c["tier_reasons"]&.join("; ")})" unless c["target"]
   abort "refusing: #{name} is tier 3 (#{c["tier_reasons"].join("; ")}); tier 3 is reported, not attempted" if c["tier"] == 3
   abort "refusing: #{name} has no tier; run playbooks/gems/add-tiers on the detection first" unless c["tier"]
+  abort "refusing: #{name} is not routine (tier #{c["tier"]}: #{c["tier_reasons"].join("; ")}), so it can't go in a batch" if batch && c["routine"] != true
   c.slice("key", "name", "installed", "target", "distance", "groups", "tier", "tier_reasons", "advisories", "cooldown_bypass", "held_requirement")
 end
 
 puts JSON.pretty_generate(
-  app: detection["app"], detected_at: detection["detected_at"], gems: gems, lift_hold: !lift.nil?,
+  app: detection["app"], detected_at: detection["detected_at"], gems: gems, lift_hold: !lift.nil?, batch: !batch.nil?,
   tier: gems.map { |g| g["tier"] }.max, # a change is as risky as its riskiest part
   cooldown_bypass: gems.any? { |g| g["cooldown_bypass"] }
 )

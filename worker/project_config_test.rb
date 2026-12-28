@@ -61,4 +61,11 @@ class ProjectConfigTest < Minitest::Test
 
     assert_match(/is a link/, assert_raises(ProjectConfig::Invalid) { ProjectConfig.load(dir) }.message)
   end
+
+  def test_reads_the_gems_that_always_go_alone
+    assert_equal [], ProjectConfig.load(clone(GOOD))["alone"]
+    assert_equal ["pg"], ProjectConfig.load(clone("#{GOOD}alone: [pg]\n"))["alone"]
+    assert_match(/alone must be a list/, refused("#{GOOD}alone: pg\n"))
+    assert_match(/alone must be a list/, refused("#{GOOD}alone: ['pg; rm -rf /']\n"))
+  end
 end

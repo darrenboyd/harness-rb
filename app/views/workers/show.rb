@@ -18,6 +18,7 @@ class Views::Workers::Show < Views::Base
     "ready" => "It passed, but this run wasn't allowed to push",
     "not_moved" => "Bundler wouldn't move the gem",
     "broke" => "It broke a check, and wasn't repaired",
+    "batch_broke" => "A batch broke a check, so its gems are tried one at a time",
     "repair_failed" => "A model tried to repair it, and the result couldn't be proposed",
     "refused" => "The gate refused what the worker produced",
     "refresh_failed" => "The work couldn't be done again on the new main",

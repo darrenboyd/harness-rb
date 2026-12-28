@@ -9,7 +9,7 @@ require "minitest/autorun"
 require_relative "guards"
 
 class GuardsTest < Minitest::Test
-  PLAN = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.1.3" }] }.freeze
+  PLAN = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.1.3", "tier" => 1, "distance" => "patch" }] }.freeze
 
   # A lockfile in which puma depends on nio4r, and rack belongs to something else.
   LOCK = <<~LOCK
@@ -53,7 +53,7 @@ class GuardsTest < Minitest::Test
 
   # A gem with compiled code is locked once for each platform, with the platform after the version.
   def test_a_gem_locked_per_platform_passes_and_is_still_held_to_its_target
-    plan = { "tier" => 1, "gems" => [{ "name" => "pg", "installed" => "1.7.0", "target" => "1.7.1" }] }
+    plan = { "tier" => 1, "gems" => [{ "name" => "pg", "installed" => "1.7.0", "target" => "1.7.1", "tier" => 1, "distance" => "patch" }] }
     lock = LOCK.sub("    rack (3.2.9)", "    pg (1.7.1-aarch64-linux)\n    pg (1.7.1-x86_64-linux)\n    rack (3.2.9)")
     lines = ->(to) { ["-    pg (1.7.0-aarch64-linux)", "-    pg (1.7.0-x86_64-linux)", "+    pg (#{to}-aarch64-linux)", "+    pg (#{to}-x86_64-linux)",
                       "-  pg (1.7.0-x86_64-linux) sha256=d0a24f", "+  pg (#{to}-x86_64-linux) sha256=38fb45"] }
@@ -83,12 +83,12 @@ class GuardsTest < Minitest::Test
   end
 
   def test_stopping_short_of_the_target_is_allowed
-    plan = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.2.0" }] }
+    plan = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.2.0", "tier" => 1, "distance" => "minor" }] }
     assert Guards.check(diff: lock_diff(*PUMA), plan: plan, lock_after: LOCK)[:passed]
   end
 
   def test_a_gem_that_depends_on_the_planned_one_may_move_and_raises_the_tier
-    plan = { "tier" => 1, "gems" => [{ "name" => "nio4r", "installed" => "2.7.4", "target" => "2.8.0" }] }
+    plan = { "tier" => 1, "gems" => [{ "name" => "nio4r", "installed" => "2.7.4", "target" => "2.8.0", "tier" => 1, "distance" => "minor" }] }
     verdict = Guards.check(diff: lock_diff("-    nio4r (2.7.4)", "+    nio4r (2.8.0)", *PUMA), plan: plan, lock_after: LOCK)
     assert verdict[:passed], failed(verdict).inspect
     assert_equal "dependent", verdict[:moves].find { |m| m[:name] == "puma" }[:why]
@@ -139,5 +139,45 @@ class GuardsTest < Minitest::Test
   def test_an_agent_changing_app_code_raises_the_tier
     assert_equal 2, check(lock_diff(*PUMA) + file_diff("config/initializers/x.rb"), mode: :agent)[:tier]
     assert_equal 1, check(lock_diff(*PUMA), mode: :agent)[:tier]
+  end
+
+  # The size of a step is read from the lockfile, whatever the worker said it was.
+
+  def plan_for(distance, tier: 1, **more) = { "tier" => tier, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "9.0.0", "tier" => tier, "distance" => distance }], **more }
+  STEP = "no gem at a low tier took a bigger step than the plan named"
+
+  def test_a_step_bigger_than_the_plan_named_is_refused_at_a_low_tier
+    { ["patch", "8.2.0"] => /puma 8.1.2 -> 8.2.0 is minor, planned as "patch"/, ["patch", "9.0.0"] => /is major, planned as "patch"/, ["minor", "9.0.0"] => /is major, planned as "minor"/ }.each do |(said, to), why|
+      verdict = Guards.check(diff: lock_diff("-    puma (8.1.2)", "+    puma (#{to})"), plan: plan_for(said), lock_after: LOCK)
+
+      assert_includes failed(verdict), STEP, "#{said} to #{to}"
+      assert_match why, verdict[:guards].find { |g| g[:guard] == STEP }[:detail]
+    end
+  end
+
+  def test_a_step_no_bigger_than_the_plan_named_passes
+    [["patch", "8.1.3"], ["minor", "8.1.3"], ["minor", "8.2.0"]].each do |said, to|
+      refute_includes failed(Guards.check(diff: lock_diff("-    puma (8.1.2)", "+    puma (#{to})"), plan: plan_for(said), lock_after: LOCK)), STEP, "#{said} to #{to}"
+    end
+  end
+
+  def test_a_low_tier_with_no_known_step_is_refused
+    [nil, "tiny", "major"].each do |said|
+      expected = said == "major" ? [] : [STEP] # a major at a low tier can't happen, and a major step within "major" is within it
+      assert_equal expected, failed(Guards.check(diff: lock_diff("-    puma (8.1.2)", "+    puma (9.0.0)"), plan: plan_for(said), lock_after: LOCK)) & [STEP], said.inspect
+    end
+  end
+
+  def test_a_flagged_gem_may_take_any_step
+    refute_includes failed(Guards.check(diff: lock_diff("-    puma (8.1.2)", "+    puma (9.0.0)"), plan: plan_for("patch", tier: 2), lock_after: LOCK)), STEP
+  end
+
+  def test_a_batch_with_a_gem_above_tier_one_is_refused
+    batch = "a batch holds only routine gems"
+
+    assert_includes failed(Guards.check(diff: lock_diff(*PUMA), plan: plan_for("patch", tier: 2, "batch" => true), lock_after: LOCK)), batch
+    assert_includes failed(Guards.check(diff: lock_diff(*PUMA), plan: plan_for("patch", "batch" => true).tap { it["gems"].first.delete("tier") }, lock_after: LOCK)), batch
+    refute_includes failed(Guards.check(diff: lock_diff(*PUMA), plan: plan_for("patch", "batch" => true), lock_after: LOCK)), batch
+    refute_includes failed(Guards.check(diff: lock_diff(*PUMA), plan: plan_for("patch", tier: 2), lock_after: LOCK)), batch
   end
 end

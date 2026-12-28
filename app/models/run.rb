@@ -12,6 +12,7 @@ require Rails.root.join("gate/ci")
 #            ready           it could be proposed, but this run wasn't allowed to push
 #            not_moved       bundler wouldn't move the gem
 #            broke           it broke a check and wasn't repaired
+#            batch_broke     a batch of routine upgrades broke a check: its gems are tried one at a time
 #            repair_failed   an agent tried to repair it and the result couldn't be proposed
 #            refused         the trusted side refused to propose what the run produced
 #            refresh_failed  the work couldn't be done again on the new main

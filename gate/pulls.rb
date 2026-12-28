@@ -15,6 +15,7 @@ require_relative "../playbooks/gems/main_moved"
 #   <!-- harness-move: puma 8.1.3 -->           a gem it moves
 #   <!-- harness-head: 3f2a… -->                the commit the harness last pushed to its branch
 #   <!-- harness-closed: on-main -->            the harness closed it, and why
+#   <!-- harness-batch -->                      it is the project's batch of routine upgrades
 module HarnessPulls
   BRANCH_PREFIX = "harness/"
   NOTE = /^Brought up to date with `main` at .*\n\n/
@@ -30,6 +31,7 @@ module HarnessPulls
       harness_head: body[/<!-- harness-head: (\h+) -->/, 1],
       run: body[/^Run `([ar]\d{8}-\d{6})`/, 1], brought_up_to_date: body.match?(NOTE),
       closed_by_harness: body.include?("<!-- harness-closed:"),
+      batch: body.include?("<!-- harness-batch -->"),
       keys: body.scan(/<!-- harness-key: (\S+) -->/).flatten,
       moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten, **about(pull, body) }
   end
