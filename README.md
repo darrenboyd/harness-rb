@@ -33,10 +33,13 @@ gem upgrades, and it sorts them by risk:
 
 | Tier | What | Result |
 |---|---|---|
-| 0 | Patch to a development or test gem | Pull request |
-| 1 | Patch to a runtime gem, or minor to a development or test gem | Pull request |
+| 0 | Patch to a development or test gem | In the project's one pull request of routine upgrades |
+| 1 | Patch to a runtime gem, or minor to a development or test gem | In the same pull request |
 | 2 | Minor to a runtime gem, any major, anything fixing an advisory | Draft pull request |
 | 3 | Rails, and the gems your project calls sensitive | Reported, never attempted |
+
+The [playbook's own page](playbooks/gems/README.md) has every rule, and the history of updates done
+by hand that the rules were tried against.
 
 **[Read the architecture](guides/architecture.md)** for what each part hands to the next, one
 upgrade followed from start to finish, and where each part is in the code.

@@ -88,10 +88,12 @@ That last part answers the question that matters: has this kind of work earned l
 ## One upgrade, start to finish
 
 1. **Detector:** in the project `shop`, `puma` is at 8.1.2 and could move to 8.1.3.
-2. **Dispatcher:** a patch to a gem the app uses when running, so tier 1. Nothing is open for it and
-   it hasn't been tried. Start a run.
-3. **Worker:** the checks pass, `puma` moves, the checks pass again. No model was needed.
-4. **Gate:** only `Gemfile.lock` changed, and only `puma` in it. Push a branch, open the pull request.
+2. **Dispatcher:** a patch to a gem the app uses when running, so tier 1, which makes it routine.
+   Routine upgrades go together as the project's batch. Nothing is open for it and it hasn't
+   been tried. Start a run for `puma` and whatever else is routine today.
+3. **Worker:** the checks pass, the gems move, the checks pass again. No model was needed.
+4. **Gate:** only `Gemfile.lock` changed, and only the planned gems in it, each by the size of
+   step the plan named. Push a branch, open the pull request.
 5. **Your CI** runs the checks again on a machine the worker never touched, and **you** merge it.
 6. **Detector:** a pull request was merged. The **dispatcher** starts a job, which brings the
    others up to date.
