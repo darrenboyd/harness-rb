@@ -20,7 +20,7 @@ detection="$1"; shift
 plan="$(ruby "$harness_root/playbooks/gems/attempt_plan.rb" "$detection" "$@")" # validates the gems
 read -r bypass lift names < <(ruby -rjson -e '
   p = JSON.parse(STDIN.read)
-  puts [p["cooldown_bypass"] ? "--cooldown=0" : "-", p["lift_hold"] ? "lift" : "-", *p["gems"].map { |g| g["name"] }].join(" ")' <<<"$plan")
+  puts [p["cooldown_bypass"] ? "--cooldown=#{Integer(p["cooldown"] || 0)}" : "-", p["lift_hold"] ? "lift" : "-", *p["gems"].map { |g| g["name"] }].join(" ")' <<<"$plan")
 [ "$bypass" = - ] && bypass=""
 mode=attempt; [ "$lift" = lift ] && mode=hold
 

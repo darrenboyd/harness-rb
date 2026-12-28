@@ -33,11 +33,19 @@ gems = names.map do |name|
   abort "refusing: #{name} is tier 3 (#{c["tier_reasons"].join("; ")}); tier 3 is reported, not attempted" if c["tier"] == 3
   abort "refusing: #{name} has no tier; run playbooks/gems/add-tiers on the detection first" unless c["tier"]
   abort "refusing: #{name} is not routine (tier #{c["tier"]}: #{c["tier_reasons"].join("; ")}), so it can't go in a batch" if batch && c["routine"] != true
-  c.slice("key", "name", "installed", "target", "distance", "groups", "tier", "tier_reasons", "advisories", "cooldown_bypass", "held_requirement")
+  c.slice("key", "name", "installed", "target", "distance", "groups", "tier", "tier_reasons", "advisories", "cooldown_bypass", "held_requirement", "target_age_days")
 end
 
+# A fix for an advisory may be younger than the project's cooldown. The cooldown is then shortened
+# for the run, and only as far as it must be: to the age of the youngest such target, in whole
+# days. Switched off altogether, bundler would take the newest release, past the target. An age
+# that isn't a whole number of days or more is not known, and then it is switched off: the gate
+# still refuses a gem that went further than its target.
+ages = gems.select { |g| g["cooldown_bypass"] }.map { |g| g["target_age_days"] }
+cooldown = ages.all? { |age| age.is_a?(Integer) && age >= 0 } ? ages.min : 0
 puts JSON.pretty_generate(
   app: detection["app"], detected_at: detection["detected_at"], gems: gems, lift_hold: !lift.nil?, batch: !batch.nil?,
   tier: gems.map { |g| g["tier"] }.max, # a change is as risky as its riskiest part
-  cooldown_bypass: gems.any? { |g| g["cooldown_bypass"] }
+  cooldown_bypass: gems.any? { |g| g["cooldown_bypass"] },
+  cooldown: (cooldown unless ages.empty?) # the cooldown for this run, in days; nil when the project's own applies
 )

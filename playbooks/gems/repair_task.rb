@@ -15,7 +15,7 @@ attempt = JSON.parse(File.read("#{run}/attempt.json"))
 abort "refusing: #{attempt["run"]} came out #{attempt["outcome"]}, not broke" unless attempt["outcome"] == "broke"
 
 names = plan["gems"].map { |g| g["name"] }
-command = "bundle update --conservative #{plan["cooldown_bypass"] ? "--cooldown=0 " : ""}#{names.join(" ")}"
+command = "bundle update --conservative #{plan["cooldown_bypass"] ? "--cooldown=#{Integer(plan["cooldown"] || 0)} " : ""}#{names.join(" ")}"
 failed = attempt.dig("gates", "after").reject { |_, r| r["passed"] }.keys
 strip = ->(text) { text.gsub(/\e\[[\d;]*m/, "") }
 tail = ->(name) { strip.(File.read("#{run}/gates-after/#{name}.txt")).lines.last(80).join[0, 6_000] }
