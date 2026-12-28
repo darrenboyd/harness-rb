@@ -53,6 +53,7 @@ class GemJob
     @update = update || ->(pull) { HarnessPulls.update(GithubApp.new, owner: @settings.owner, repo: @settings.repo, pull:) }
     @close = close || ->(pull) { HarnessPulls.close(GithubApp.new, owner: @settings.owner, repo: @settings.repo, pull:) }
     @worked = []
+    @not_closed = [] # gems whose older pull request should have been closed and wasn't
   end
 
   # The decisions this job started work on. A decision to attempt or refresh that isn't here was
@@ -106,6 +107,11 @@ class GemJob
     # 5. Do the work, a bounded amount of it.
     decisions.select { %i[refresh attempt].include?(it.action) }.first(@max).each do |decision|
       break say("stopped: #{KillSwitch.reason}") if KillSwitch.on? # it may have been set while the last piece ran
+      # Never two pull requests for one gem: the newer version waits until the older one is closed.
+      if (decision.names & @not_closed).any?
+        decision.action, decision.reason = :wait, "the pull request for its older version wasn't closed, so this waits"
+        next say("  #{decision.names.join(" + ")}: #{decision.reason}")
+      end
       @worked << decision
       work(decision)
     end
@@ -138,17 +144,21 @@ class GemJob
     end
   end
 
-  # Close an open pull request main has overtaken.
+  # Close an open pull request that main, or a newer version, has overtaken.
   def close(decision, pull)
     return say("  ##{decision.pull} would be closed; nothing is changed on GitHub without push") unless @push
 
-    result, detail = @close.call(pull)
-    return say("  ##{decision.pull} closed: main already has what it proposes") if result == :closed
-    decision.reason = "##{decision.pull} wasn't closed: #{detail}"
-    say "  #{decision.reason}"
+    result, detail = @close.call(decision.newer ? pull.merge(newer: decision.newer) : pull)
+    return say("  ##{decision.pull} closed: #{decision.newer ? "a newer version is out (#{decision.newer.join(", ")})" : "main already has what it proposes"}") if result == :closed
+    not_closed(decision, "##{decision.pull} wasn't closed: #{detail}")
   rescue StandardError => e # GitHub refusing one request shouldn't cost the project its turn
-    decision.reason = "##{decision.pull} couldn't be closed: #{e.message}"
-    say "  #{decision.reason}"
+    not_closed(decision, "##{decision.pull} couldn't be closed: #{e.message}")
+  end
+
+  def not_closed(decision, why)
+    @not_closed.concat(decision.names) if decision.newer
+    decision.reason = why
+    say "  #{why}"
   end
 
   # Merge main into an open pull request's branch, in place of redoing its work. If it turns

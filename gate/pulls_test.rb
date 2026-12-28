@@ -137,6 +137,17 @@ class HarnessPullsTest < Minitest::Test
     refute HarnessPulls.parse(api_pull(state: "closed"))[:closed_by_harness]
   end
 
+  def test_close_for_a_newer_version_says_which_and_is_read_back_as_that
+    app = FakeApp.new({ [:get, "pulls/7"] => api_pull, [:patch, "pulls/7"] => {} })
+    assert_equal [:closed], HarnessPulls.close(app, owner: "o", repo: "r", pull: PULL.merge(newer: ["uri 1.0.2"]), now: Time.utc(2026, 12, 28))
+    patch = app.asked.last.last
+
+    assert_includes patch[:body], "Closed by the harness on 2026-12-28: a newer version is out (uri 1.0.2), which the harness proposes in place of this."
+    closed = HarnessPulls.parse(api_pull(body: patch[:body], state: "closed"))
+    assert_equal [true, "newer"], closed.values_at(:closed_by_harness, :closed_because)
+    assert_nil HarnessPulls.parse(api_pull(state: "closed"))[:closed_because]
+  end
+
   def test_close_leaves_a_pull_request_that_is_not_as_it_was_read
     [api_pull(sha: "bbb222"), api_pull(state: "closed"), api_pull(body: "no marker")].each do |current|
       app = FakeApp.new({ [:get, "pulls/7"] => current })

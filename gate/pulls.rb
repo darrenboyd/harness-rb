@@ -14,7 +14,8 @@ require_relative "../playbooks/gems/main_moved"
 #   <!-- harness-key: shop:gem:puma:8.1.3 -->   a piece of work it answers
 #   <!-- harness-move: puma 8.1.3 -->           a gem it moves
 #   <!-- harness-head: 3f2a… -->                the commit the harness last pushed to its branch
-#   <!-- harness-closed: on-main -->            the harness closed it, and why
+#   <!-- harness-closed: on-main -->            the harness closed it, and why: main already has
+#                                               it (on-main), or a newer version is out (newer)
 #   <!-- harness-batch -->                      it is the project's batch of routine upgrades
 module HarnessPulls
   BRANCH_PREFIX = "harness/"
@@ -30,7 +31,7 @@ module HarnessPulls
       branch: pull.dig("head", "ref"), head: pull.dig("head", "sha"),
       harness_head: body[/<!-- harness-head: (\h+) -->/, 1],
       run: body[/^Run `([ar]\d{8}-\d{6})`/, 1], brought_up_to_date: body.match?(NOTE),
-      closed_by_harness: body.include?("<!-- harness-closed:"),
+      closed_by_harness: body.include?("<!-- harness-closed:"), closed_because: body[/<!-- harness-closed: (\S+) -->/, 1],
       batch: body.include?("<!-- harness-batch -->"),
       keys: body.scan(/<!-- harness-key: (\S+) -->/).flatten,
       moves: body.scan(/<!-- harness-move: (\S+) \S+ -->/).flatten, **about(pull, body) }
@@ -82,7 +83,8 @@ module HarnessPulls
   def files(comparison) = (comparison["files"] || []).flat_map { |f| [f["filename"], f["previous_filename"]] }.compact
 
   # Close an open pull request that main has overtaken: main already has every version it
-  # proposes, so there is nothing left for a person to decide. Only while its branch is still at
+  # proposes, so there is nothing left for a person to decide. Or one that a newer version has
+  # overtaken (pull[:newer]): the newer one is proposed in its place. Only while its branch is still at
   # the commit the harness last pushed. The body says why, in a line for people and a hidden one
   # the harness reads back. Returns [:closed], or [:left, why] when it isn't as it was read.
   def close(app, owner:, repo:, pull:, now: Time.now)
@@ -93,8 +95,12 @@ module HarnessPulls
     left_at = current["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
     return [:left, "its branch isn't as the harness left it"] unless left_at && left_at == current.dig("head", "sha") && left_at == pull[:head]
 
-    note = "Closed by the harness on #{now.utc.strftime("%Y-%m-%d")}: `main` already has what this proposes (#{pull[:on_main].join(", ")}).\n\n" \
-           "<!-- harness-closed: on-main -->\n"
+    on = "Closed by the harness on #{now.utc.strftime("%Y-%m-%d")}"
+    note = if pull[:newer]
+      "#{on}: a newer version is out (#{pull[:newer].join(", ")}), which the harness proposes in place of this.\n\n<!-- harness-closed: newer -->\n"
+    else
+      "#{on}: `main` already has what this proposes (#{pull[:on_main].join(", ")}).\n\n<!-- harness-closed: on-main -->\n"
+    end
     app.request(:patch, path, auth: token, body: { state: "closed", body: current["body"].sub(/^<!-- harness-/) { "#{note}#{it}" } })
     [:closed]
   end

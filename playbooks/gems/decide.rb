@@ -24,7 +24,8 @@ module Decide
 
   # batch: this is the project's batch of routine upgrades. added: the gems a redo of the batch
   # brings into it, which is what the redo is for.
-  Decision = Struct.new(:candidates, :action, :reason, :pull, :batch, :added) do
+  # newer: for a pull request closed because a newer version is out, what that is ("puma 8.1.4").
+  Decision = Struct.new(:candidates, :action, :reason, :pull, :batch, :added, :newer) do
     def names = candidates.map { |c| c["name"] }
     def keys = candidates.map { |c| c["key"] }
   end
@@ -50,6 +51,14 @@ module Decide
     end
     close = closing.map do |p|
       Decision.new(p[:moves].map { |name| { "name" => name } }, :close, "##{p[:number]}: main already has what it proposes (#{p[:on_main].join(", ")})", p[:number])
+    end
+
+    # So is one for a version that is no longer the one on offer: a newer release has taken its
+    # place as the target, and that is what gets proposed now, in the place this one frees.
+    stale = open_pulls.to_h { |p| [p, newer_than(p, candidates, pulls, open_pulls - [p], ledger, now)] }.compact
+    open_pulls -= stale.keys
+    close += stale.map do |p, newer|
+      Decision.new(p[:moves].map { |name| { "name" => name } }, :close, "##{p[:number]}: a newer version is out (#{newer.join(", ")})", p[:number], nil, nil, newer)
     end
 
     decisions = candidates.map { |c| Decision.new([c], *one(c, pulls, open_pulls, ledger, now)) }
@@ -87,7 +96,9 @@ module Decide
     # attempted whatever is open: the cap is there so pull requests nobody has read don't pile
     # up, and this is the one a person wants however many are waiting. Once open it counts like
     # any other, so ordinary upgrades wait until there is room again.
-    ordered = close + refresh + urgent + rest.sort_by { |d| [d.action == :attempt ? 0 : 1, d.candidates.map { |c| c["tier"] || 9 }.max, d.names.first] }
+    # The newer version of a pull request being closed goes first: it takes the place it freed.
+    replacing = close.flat_map { |d| d.newer ? d.names : [] }
+    ordered = close + refresh + urgent + rest.sort_by { |d| [d.action == :attempt ? 0 : 1, (d.names & replacing).any? ? 0 : 1, d.candidates.map { |c| c["tier"] || 9 }.max, d.names.first] }
     room = OPEN_PULLS_CAP - open_pulls.size
     ordered.each do |d|
       next unless d.action == :attempt
@@ -110,7 +121,8 @@ module Decide
     end
     # A person who closes a pull request has turned that version down. Closing the batch turns
     # nothing down: nobody can say no to twenty gems at once and mean each of them.
-    if (pull = pulls.find { |p| p[:keys].include?(key) && !(p[:state] == "closed" && p[:batch]) })
+    # Nor does a pull request the harness closed itself: that was no person's decision.
+    if (pull = pulls.find { |p| p[:keys].include?(key) && !(p[:state] == "closed" && (p[:batch] || p[:closed_by_harness])) })
       return [:skip, "##{pull[:number]} was closed without merging; not proposing this version again"] if pull[:state] == "closed"
     end
     # The batch moving an older version doesn't settle it: the batch is done again with this one.
@@ -131,6 +143,22 @@ module Decide
       return [:parked, "two runs in a row died, the last #{last["run"]}; needs a person"] if history[-2] && history[-2]["outcome"] == "died"
     end
     [:attempt, candidate["tier_reasons"].join("; ")]
+  end
+
+  # The newer versions that have taken the place of what an open pull request proposes, as
+  # ["puma 8.1.4"], or nil when it should be left as it is. Every gem it was opened for must have
+  # a newer version that would be attempted today were this pull request gone: one that is held,
+  # parked or only reported is no reason to close a proposal that still stands. The batch is
+  # redone in place instead. A branch someone else changed is left alone, and so is a pull
+  # request a person reopened.
+  def newer_than(pull, candidates, pulls, other_pulls, ledger, now)
+    return if pull[:batch] || pull[:closed_by_harness] || pull[:keys].empty? || !(pull[:harness_head] && pull[:harness_head] == pull[:head])
+    return if (pull[:keys] & candidates.map { |c| c["key"] }).any? # some of what it proposes is still the target
+
+    newer = pull[:keys].map { |key| candidates.find { |c| c["name"] == key.split(":")[-2] } }
+    return unless newer.all? { |c| c && one(c, pulls, other_pulls, ledger, now).first == :attempt }
+
+    newer.map { |c| "#{c["name"]} #{c["target"]}" }
   end
 
   # Was this gem last tried with others, in a family or a batch, and held up by one of them? All
