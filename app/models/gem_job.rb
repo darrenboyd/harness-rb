@@ -181,7 +181,7 @@ class GemJob
     say "", "== #{decision.names.join(" + ")}#{" (refreshing ##{decision.pull})" if refreshing}"
 
     run = Run.start(decision.action.to_s, items, was:, lease: LEASE_MARGIN)
-    output, _, timed_out = step(run, "playbooks/gems/attempt", @detection_path, *decision.names)
+    output, _, timed_out = step(run, "playbooks/gems/attempt", @detection_path, *("--batch" if decision.batch), *decision.names)
     say output
     return run.finish("timed_out", detail: output) if timed_out
     outcome = output[/^#{Regexp.escape(run.record)}\s+(\w+)/, 1]

@@ -3,6 +3,7 @@
 #
 #   playbooks/gems/attempt <detection.json> <gem> [<gem>...]
 #   playbooks/gems/attempt <detection.json> --lift-hold <gem>     # re-check a Gemfile version hold
+#   playbooks/gems/attempt <detection.json> --batch <gem>...      # the project's batch: routine gems only
 #
 # On a fresh clone in a worker container: ask bundler what it would do; if anything would move,
 # run every check, make the change, and run every check again. Four outcomes:

@@ -256,7 +256,7 @@ RSpec.describe GemJob do
     it "attempts it all as one run and proposes one pull request" do
       job(push: true).call
 
-      expect(commands.select { it.first == "playbooks/gems/attempt" }).to eq([ [ "playbooks/gems/attempt", detection_path, "puma", "uri" ] ])
+      expect(commands.select { it.first == "playbooks/gems/attempt" }).to eq([ [ "playbooks/gems/attempt", detection_path, "--batch", "puma", "uri" ] ])
       expect(Run.sole).to have_attributes(kind: "attempt", outcome: "proposed")
       expect(WorkItem.pluck(:state)).to eq(%w[in_review in_review])
     end
@@ -278,7 +278,7 @@ RSpec.describe GemJob do
       answers["playbooks/gems/attempt"] = [ "%{id}  clean  (tier 1, no model)\n", true ]
       job(push: true).call
 
-      expect(commands.select { it.first == "playbooks/gems/attempt" }.map { it.drop(2) }).to eq([ %w[puma], %w[uri] ])
+      expect(commands.select { it.first == "playbooks/gems/attempt" }.map { it.drop(2) }).to eq([ %w[puma], %w[uri] ]) # and no --batch
       expect(Run.order(:id).pluck(:outcome)).to eq(%w[batch_broke proposed proposed])
     end
 
@@ -290,7 +290,7 @@ RSpec.describe GemJob do
         answers["gate/propose"] = [ "refreshed https://example/pull/34 onto main at abc1234\n", true ]
         job(push: true).call
 
-        expect(commands.last(2)).to eq([ [ "playbooks/gems/attempt", detection_path, "puma", "uri" ], [ "gate/propose", Run.sole.record_path.to_s, "--refresh", "34", "--push" ] ])
+        expect(commands.last(2)).to eq([ [ "playbooks/gems/attempt", detection_path, "--batch", "puma", "uri" ], [ "gate/propose", Run.sole.record_path.to_s, "--refresh", "34", "--push" ] ])
         expect(Run.sole).to have_attributes(kind: "refresh", outcome: "refreshed")
       end
 
