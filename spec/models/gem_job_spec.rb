@@ -250,6 +250,42 @@ RSpec.describe GemJob do
     end
   end
 
+  context "when an open pull request proposes a version that a newer one has overtaken" do
+    let(:candidates) { [ candidate("puma") ] }
+    let(:pulls) { [ { number: 30, state: "open", keys: [ "shop:gem:puma:1.0.0" ], moves: [ "puma" ], behind: 0, head: "abc", harness_head: "abc", url: "https://example/pull/30" } ] }
+    let(:closed) { [] }
+    let(:close) { ->(pull) { closed << [ pull[:number], pull[:newer] ]; [ :closed ] } }
+
+    it "closes it, saying which version is out, and attempts the newer one in the same job" do
+      job(push: true, close:).call
+
+      expect(closed).to eq([ [ 30, [ "puma 1.0.1" ] ] ])
+      expect(output.string).to include("#30 closed: a newer version is out (puma 1.0.1)")
+      expect(output.string).not_to include("a person should close it")
+      expect(commands.map(&:first)).to include("playbooks/gems/attempt", "gate/propose")
+      expect(Run.sole).to have_attributes(kind: "attempt", outcome: "proposed")
+    end
+
+    it "doesn't attempt the newer one when the older pull request couldn't be closed" do
+      [ ->(_) { [ :left, "its branch isn't as the harness left it" ] }, ->(_) { raise "GitHub PATCH: 502" } ].each do |refusing|
+        commands.clear
+        decisions = job(push: true, close: refusing).call
+
+        expect(commands.map(&:first)).not_to include("playbooks/gems/attempt")
+        expect(decisions.last).to have_attributes(action: :wait, reason: "the pull request for its older version wasn't closed, so this waits")
+      end
+      expect(Run.count).to eq(0)
+    end
+
+    it "closes nothing without push, and still tries the newer one without proposing it" do
+      job(close:).call
+
+      expect(closed).to be_empty
+      expect(output.string).to include("#30 would be closed")
+      expect(Run.sole.outcome).to eq("ready")
+    end
+  end
+
   context "when the work is routine" do
     let(:candidates) { [ candidate("puma").merge("routine" => true), candidate("uri").merge("routine" => true) ] }
 

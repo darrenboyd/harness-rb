@@ -63,7 +63,7 @@ class WorkItem < ApplicationRecord
         item = find_or_initialize_by(key:)
         item.assign_attributes(project:, job_type: "gem_upgrade", title: key.split(":").last(2).join(" → ")) if item.new_record?
         if pull[:state] == "closed"
-          item.reason = pull[:closed_by_harness] ? "##{pull[:number]} was closed by the harness: main already had what it proposed" : "##{pull[:number]} was closed without merging"
+          item.reason = pull[:closed_by_harness] ? "##{pull[:number]} was closed by the harness: #{pull[:closed_because] == "newer" ? "a newer version was out" : "main already had what it proposed"}" : "##{pull[:number]} was closed without merging"
         end
         item.state = PULL_STATES.fetch(pull[:state]) unless pull[:state] == "open" && %w[running needs_human].include?(item.state)
         item.update!(pull_number: pull[:number], pull_url: pull[:url],

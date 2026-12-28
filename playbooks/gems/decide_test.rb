@@ -375,4 +375,78 @@ class DecideTest < Minitest::Test
   def test_without_the_routine_fact_nothing_is_batched
     assert decisions([candidate("uri"), candidate("pg", tier: 0)]).none?(&:batch)
   end
+
+  # An open pull request whose gem has a newer version on offer.
+
+  def older(number, name, version = "1.0.0", **more) = pull(number, "open", keys: [key(name, version)], moves: [name], **more)
+
+  def test_a_pull_request_a_newer_version_has_overtaken_is_closed_and_the_newer_one_attempted_in_its_place
+    all = decisions([candidate("date")], pulls: [older(62, "date"), pull(63, "open"), pull(64, "open")])
+
+    assert_equal [[:close, 62, ["date 1.0.1"]], [:attempt, nil, nil]], all.map { [it.action, it.pull, it.newer] }
+    assert_equal "#62: a newer version is out (date 1.0.1)", all.first.reason
+    assert_equal %w[date], all.first.names
+  end
+
+  def test_the_newer_version_takes_the_place_it_freed_ahead_of_whatever_else_is_waiting
+    all = decisions([candidate("aaa", tier: 0), candidate("pagy", tier: 2), candidate("bbb", tier: 0)], pulls: [older(43, "pagy"), pull(49, "open"), pull(50, "open")])
+
+    assert_equal [[%w[pagy], :close], [%w[pagy], :attempt], [%w[aaa], :wait], [%w[bbb], :wait]], all.map { [it.names, it.action] }
+  end
+
+  def test_it_is_left_when_the_newer_version_could_not_be_attempted_today
+    held = candidate("date", nil)
+    report = candidate("date", tier: 3)
+    parked = { key("date") => [{ "outcome" => "broke", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 1 }] }
+
+    assert_equal [[%w[date], :held]], decisions([held], pulls: [older(62, "date")]).map { [it.names, it.action] }
+    assert_equal [[%w[date], :report]], decisions([report], pulls: [older(62, "date")]).map { [it.names, it.action] }
+    assert_equal [:skip, "#62 already moves it"], decide([candidate("date")], pulls: [older(62, "date")], ledger: parked)["date"]
+  end
+
+  def test_it_is_left_when_someone_else_changed_its_branch_or_a_person_reopened_it
+    assert_equal [:skip, "#62 already moves it"], decide([candidate("date")], pulls: [older(62, "date", head: "def")])["date"]
+    assert_equal [:skip, "#62 already moves it"], decide([candidate("date")], pulls: [older(62, "date", closed_by_harness: true)])["date"]
+    assert_equal [:skip, "#62 already moves it"], decide([candidate("date")], pulls: [older(62, "date", harness_head: nil)])["date"]
+  end
+
+  def test_it_is_left_when_part_of_what_it_proposes_is_still_the_target
+    family = pull(31, "open", keys: [key("phlex", "1.0.0"), key("phlex-rails")], moves: %w[phlex phlex-rails])
+    result = decide([candidate("phlex"), candidate("phlex-rails")], pulls: [family])
+
+    assert_equal [:skip, "#31 already moves it"], result["phlex"]
+    assert_equal [:skip, "already proposed in #31"], result["phlex-rails"]
+  end
+
+  def test_a_family_whose_every_gem_has_a_newer_version_is_closed_as_one
+    family = pull(31, "open", keys: [key("phlex", "1.0.0"), key("phlex-rails", "1.0.0")], moves: %w[phlex phlex-rails])
+    all = decisions([candidate("phlex"), candidate("phlex-rails")], pulls: [family])
+
+    assert_equal [[:close, 31, ["phlex 1.0.1", "phlex-rails 1.0.1"]]], all.select { it.action == :close }.map { [it.action, it.pull, it.newer] }
+    assert_equal %i[attempt attempt], all.reject { it.action == :close }.map(&:action)
+  end
+
+  def test_it_is_left_when_a_gem_it_proposes_is_no_longer_found_at_all
+    assert_empty decisions([candidate("puma")], pulls: [older(62, "date")]).select { it.action == :close }
+  end
+
+  def test_the_batch_is_never_closed_for_a_newer_version_it_is_done_again
+    all = decisions([routine("uri", "1.0.2")], pulls: [batch_pull(9, "open", %w[uri])])
+
+    assert_equal [[:refresh, 9]], all.map { [it.action, it.pull] }
+  end
+
+  def test_a_pull_request_the_harness_closed_is_not_a_person_turning_the_version_down
+    closed = pull(62, "closed", keys: [key("date")], moves: %w[date], closed_by_harness: true)
+
+    assert_equal :attempt, decide([candidate("date")], pulls: [closed])["date"].first
+    assert_equal :skip, decide([candidate("date")], pulls: [closed.merge(closed_by_harness: false)])["date"].first
+  end
+
+  def test_main_having_it_already_comes_before_a_newer_version
+    overtaken = older(62, "date", on_main: ["date 1.0.0"])
+    all = decisions([candidate("date")], pulls: [overtaken])
+
+    assert_equal ["#62: main already has what it proposes (date 1.0.0)", nil], [all.first.reason, all.first.newer]
+  end
 end
