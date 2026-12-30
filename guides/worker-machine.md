@@ -107,9 +107,16 @@ The role that serves the pages gets neither.
     worker/network-up
 
 This makes `harness-net`, an internal network, and starts `harness-proxy`, the only container
-attached to both it and the outside. The hosts a worker may reach are listed in
-`worker/proxy/squid.conf`: the Anthropic API and rubygems.org. Add a host only when a project
-can't be worked on without it, and run `worker/network-up` again after editing the file.
+attached to both it and the outside. What a worker may reach is in `worker/proxy/squid.conf`,
+and the proxy has two doors:
+
+- **A tunnel to the Anthropic API.** The proxy can't see inside a tunnel, so only a host the
+  worker must speak to directly is listed.
+- **The gem registry, read-only.** The worker asks the proxy in plain HTTP and the proxy asks
+  rubygems.org, passing on only reads. A worker can install gems and can't publish one.
+
+Add a host only when a project can't be worked on without it, and run `worker/network-up`
+again after editing the file.
 
 **9. Check the machine.**
 

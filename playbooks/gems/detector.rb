@@ -62,12 +62,12 @@ outdated = listed.()
 reachable = listed.("--strict").transform_values { |version, _| Gem::Version.new(version) }
 advisories.each_key { |name| outdated[name] ||= [nil, definition.locked_gems.specs.find { |s| s.name == name }.version.to_s] }
 
-# Every released version of a gem, with its release time, from the RubyGems API.
+# Every released version of a gem, with its release time, from the RubyGems API. A worker
+# container reaches the registry only through the proxy's read-only door (HARNESS_REGISTRY).
 def releases(name)
-  uri = URI("https://rubygems.org/api/v1/versions/#{name}.json")
-  proxy = ENV["HTTPS_PROXY"] && URI(ENV["HTTPS_PROXY"])
-  http = Net::HTTP.new(uri.host, uri.port, proxy&.host, proxy&.port)
-  http.use_ssl = true
+  uri = URI("#{ENV.fetch("HARNESS_REGISTRY", "https://rubygems.org")}/api/v1/versions/#{name}.json")
+  http = Net::HTTP.new(uri.host, uri.port, nil) # nil: straight there, not through HTTPS_PROXY
+  http.use_ssl = uri.scheme == "https"
   JSON.parse(http.get(uri.path).body).reject { |v| v["prerelease"] || v["yanked"] }
       .map { |v| [Gem::Version.new(v["number"]), Time.parse(v["created_at"])] }
 end

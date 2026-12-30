@@ -65,6 +65,20 @@ account of what it did.
 Treat the worker as hostile. It runs code from the internet, and sometimes a model that has read
 text from the internet.
 
+A worker that repairs has all three things that are dangerous together: the project's code,
+text written by strangers, and a way out. The code and the text can't be taken away, so the
+ways out are kept few and narrow:
+
+- **The gem registry** can be read and not written to. The proxy sees each request and passes
+  on only reads, so a worker can install a gem and can't publish one.
+- **The model's API** is a tunnel the proxy can't see inside. It is the one way out left open:
+  a worker told to use someone else's key could send them what it has read. Closing it means
+  the worker holding no key at all, with the proxy adding it. That isn't built.
+- **Its summary** reaches the pull request as a short piece of code, in the project's own
+  repository, where everyone who can read it can already read the code.
+- **Text from outside** (a changelog, a check's output) is given to the model between markers
+  it can't close from inside.
+
 ### Gate
 
 It reads what the worker left behind, from outside the container. It asks whether the change is
