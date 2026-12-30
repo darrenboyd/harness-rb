@@ -151,7 +151,7 @@ module Decide
 
     history = ledger[key] || []
     last = history.last
-    return [:attempt, "#{candidate["tier_reasons"].join("; ")}; alone, since #{last["run"]} couldn't do it together with others"] if alone?(candidate, ledger)
+    return [:attempt, "#{candidate["tier_reasons"].join("; ")}; alone, since #{last["outcome"] == "batch_broke" ? "the batch broke a check in #{last["run"]}" : "#{last["run"]} couldn't do it together with others"}"] if alone?(candidate, ledger)
     case last && last["outcome"]
     when "not_moved"
       wait = RETRY_NOT_MOVED_AFTER - (now - Time.parse(last["at"]))
@@ -186,7 +186,12 @@ module Decide
   # Gems with advisories aren't: they were together because none can pass alone.
   def alone?(candidate, ledger)
     last = (ledger[candidate["key"]] || []).last
-    !last.nil? && last["gems"].to_i > 1 && %w[not_moved refused batch_broke].include?(last["outcome"]) && candidate["advisories"].empty?
+    return false if last.nil? || candidate["advisories"].any?
+
+    # A batch that broke a check gives each of its gems one turn as a single upgrade, where a
+    # break is repaired or parked. That holds for a batch of one gem too: tried as the batch
+    # again it would break again, every job, and never reach a person.
+    last["outcome"] == "batch_broke" || (last["gems"].to_i > 1 && %w[not_moved refused].include?(last["outcome"]))
   end
 
   # The project's batch, from the routine upgrades that could be attempted today. `rest` is every

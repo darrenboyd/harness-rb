@@ -39,7 +39,7 @@ class HarnessPullsTest < Minitest::Test
 
   def fetch(main_files:, behind: 2, locks: {})
     app = FakeApp.new({
-      [:get, "pulls?state=all&per_page=100"] => [api_pull, api_pull.merge("head" => { "ref" => "dana/other", "sha" => "x" })],
+      [:get, "pulls?state=all&per_page=100&page=1"] => [api_pull, api_pull.merge("head" => { "ref" => "dana/other", "sha" => "x" })],
       [:get, "compare/trunk...harness%2Fgem-uri-1.0.1"] => { "behind_by" => behind, "merge_base_commit" => { "sha" => "base00" }, "base_commit" => { "sha" => "main99" },
                                                             "files" => [{ "filename" => "Gemfile.lock" }] },
       [:get, "compare/base00...main99"] => { "files" => main_files.map { |f| { "filename" => f } } }
@@ -204,5 +204,41 @@ class HarnessPullsTest < Minitest::Test
     assert_equal [:left, "GitHub didn't say why"], draft({ "data" => { "convertPullRequestToDraft" => { "pullRequest" => { "isDraft" => false } } } })
     assert_equal [:left, "GitHub POST: 502"], draft(RuntimeError.new("GitHub POST: 502"))
     assert_equal :left, draft({ "data" => {} }, pull: { "draft" => false }).first # no node id to ask with
+  end
+
+  # Every page of the list is read.
+
+  def paged(everything)
+    @paths = []
+    lambda do |path|
+      @paths << path
+      everything.each_slice(100).to_a[path[/[?&]page=(\d+)/, 1].to_i - 1] || []
+    end
+  end
+
+  def test_list_reads_past_the_first_hundred_pull_requests
+    others = (2..101).map { |n| api_pull.merge("number" => n, "head" => { "ref" => "dana/feature-#{n}", "sha" => "x" }) }
+    old = api_pull.merge("number" => 1, "state" => "closed")
+    pulls = HarnessPulls.list(paged(others.reverse + [old])) # newest first, as GitHub lists them
+
+    assert_equal [[1, "closed"]], pulls.map { it.values_at(:number, :state) }
+    assert_equal %w[pulls?state=all&per_page=100&page=1 pulls?state=all&per_page=100&page=2], @paths
+  end
+
+  def test_list_stops_at_a_page_that_is_not_full_and_asks_for_one_more_after_a_full_one
+    HarnessPulls.list(paged([api_pull] * 99))
+    assert_equal 1, @paths.size
+
+    HarnessPulls.list(paged([api_pull] * 100)) # exactly full: only the next page says it was the last
+    assert_equal 2, @paths.size
+  end
+
+  def test_list_refuses_a_repository_with_more_than_it_will_read
+    endless = ->(path) { (@paths ||= []) << path and [api_pull] * 100 }
+    @paths = []
+    error = assert_raises(RuntimeError) { HarnessPulls.list(endless) }
+
+    assert_match(/more than 5000 pull requests/, error.message)
+    assert_equal 51, @paths.size
   end
 end
