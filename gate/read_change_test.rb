@@ -172,7 +172,7 @@ class ReadChangeTest < Minitest::Test
     FileUtils.mv("#{@work}/spec/models/user_spec.rb", "#{@work}/spec/models/user spec.txt")
     FileUtils.mv("#{@work}/.harness.yml", "#{@work}/harness yml.bak")
     plan = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.1.3", "tier" => 1, "distance" => "patch" }] }
-    verdict = Guards.check(change: read, plan: plan)
+    verdict = Guards.check(change: read, plan: plan, sensitive: [])
 
     refute verdict[:passed]
     assert_equal [".harness.yml", "Gemfile.lock", "bin/rails x", "config/initializers/zz audit.rb", "harness yml.bak", "spec/models/user spec.txt", "spec/models/user_spec.rb"], verdict[:files].sort
@@ -183,6 +183,6 @@ class ReadChangeTest < Minitest::Test
     git(@work, "reset", "--quiet", "--hard")
     git(@work, "clean", "--quiet", "-fd")
     bump
-    assert Guards.check(change: read, plan: plan)[:passed]
+    assert Guards.check(change: read, plan: plan, sensitive: [])[:passed]
   end
 end
