@@ -148,7 +148,7 @@ class Proposal
   # Every planned gem as a row, runtime gems first: those are the ones worth a look in the app.
   # Then whatever else had to move with them. The step is read from the lockfile, not the plan.
   def batch_table
-    runtime = ->(name) { (plan["gems"].find { |g| g["name"] == name }["groups"].to_a & Tier::RUNTIME_GROUPS).any? }
+    runtime = ->(name) { Tier.runtime?(plan["gems"].find { |g| g["name"] == name }["groups"]) }
     rows = planned_moves.sort_by { |m| [runtime.(m["name"]) ? 0 : 1, m["name"]] }.map do |m|
       "| [`#{m["name"]}`](https://rubygems.org/gems/#{m["name"]}/versions/#{m["to"]}) | #{m["from"]} | #{m["to"]} | #{m["distance"]} | #{runtime.(m["name"]) ? "runtime" : "development or test"} |"
     end

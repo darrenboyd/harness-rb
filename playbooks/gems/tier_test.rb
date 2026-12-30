@@ -92,4 +92,22 @@ class TierTest < Minitest::Test
   def test_the_majors_that_needed_views_changed
     assert_equal [2, false], sorted(candidate("tailwindcss-rails", "major", installed: "3.3.1", target: "4.0.0"))
   end
+
+  # Only "development" and "test" lower a tier. A group the rules haven't heard of may run in
+  # production, and so may a gem that names no group.
+
+  def test_a_gem_in_any_other_group_or_in_none_is_treated_as_runtime
+    [%w[worker], %w[staging], %w[assets test], [], nil].each do |groups|
+      tier, reasons = Tier.for(candidate("sidekiq", "minor", groups: groups))
+      assert_equal [2, ["minor, runtime"]], [tier, reasons], groups.inspect
+    end
+  end
+
+  def test_a_gem_in_development_or_test_only_still_takes_the_lower_tier
+    [%w[development], %w[test], %w[development test]].each do |groups|
+      assert_equal [1, ["minor, development or test only"]], Tier.for(candidate("rubocop", "minor", groups: groups)), groups.inspect
+    end
+    assert_equal [2, ["minor, runtime"]], Tier.for(candidate("puma", "minor", groups: %w[default]))
+    assert_equal [2, ["minor, runtime"]], Tier.for(candidate("puma", "minor", groups: %w[production]))
+  end
 end

@@ -89,7 +89,7 @@ Dir.mktmpdir("harness-propose") do |dir|
     # the name it was given, whatever this run would have called it.
     # The project's batch is the exception: it is replaced by a batch, with whatever gems are
     # routine today (Proposal#refusal_to_replace).
-    ours = pr.dig("head", "ref").to_s.start_with?(BRANCH_PREFIX) && pr.dig("head", "repo", "full_name") == "#{OWNER}/#{REPO}"
+    ours = HarnessPulls.ours?(pr, bot: bot_name) && pr.dig("head", "repo", "full_name") == "#{OWNER}/#{REPO}"
     abort "refusing to refresh ##{refresh}: it is not a pull request of the harness's on this repo" unless ours
     refusal = proposal.refusal_to_replace(pr["body"])
     abort "refusing to refresh ##{refresh}: #{refusal}" if refusal

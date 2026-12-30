@@ -54,7 +54,12 @@ module HarnessPulls
   PAGE = 100
   MOST_PAGES = 50
 
-  def list(get)
+  #
+  # Only the harness's own: opened by its bot, from a harness/ branch of this same repository.
+  # A branch name is only a convention. Anyone who can open a pull request can call a branch
+  # harness/x, in a fork or here, and write the hidden lines the harness reads; GitHub itself
+  # says who opened it and where its branch is.
+  def list(get, bot:)
     all = []
     (1..MOST_PAGES + 1).each do |number|
       page = get.("pulls?state=all&per_page=#{PAGE}&page=#{number}")
@@ -62,7 +67,12 @@ module HarnessPulls
       all.concat(page)
       break if page.size < PAGE # a page that isn't full is the last
     end
-    all.select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }.map { |p| parse(p) }
+    all.select { |p| ours?(p, bot: bot) }.map { |p| parse(p) }
+  end
+
+  def ours?(pull, bot:)
+    pull.dig("head", "ref").to_s.start_with?(BRANCH_PREFIX) && !bot.to_s.empty? && pull.dig("user", "login") == bot &&
+      !pull.dig("base", "repo", "full_name").nil? && pull.dig("head", "repo", "full_name") == pull.dig("base", "repo", "full_name")
   end
 
   # Every harness pull request. For each open one: how many commits main has that it lacks, and
@@ -73,7 +83,7 @@ module HarnessPulls
     token = app.token_for(owner:, repo:, permissions: { pull_requests: "read", contents: "read" }).value
     get = ->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) }
     base = nil # the repo's default branch, asked for once and only if a pull request is open
-    list(get).each do |pull|
+    list(get, bot: app.bot_login).each do |pull|
       next unless pull[:state] == "open"
       base ||= app.default_branch(owner:, repo:, auth: token)
       ahead = get.("compare/#{URI.encode_www_form_component(base)}...#{URI.encode_www_form_component(pull[:branch])}")

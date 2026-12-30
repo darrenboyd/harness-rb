@@ -22,6 +22,8 @@ class HarnessPullsTest < Minitest::Test
 
     def default_branch(owner:, repo:, auth:) = "trunk"
 
+    def bot_login = BOT
+
     def request(method, path, auth:, body: nil)
       @asked << [method, path.sub("/repos/o/r/", ""), body]
       answer = @answers.fetch([method, path.sub("/repos/o/r/", "")])
@@ -31,8 +33,11 @@ class HarnessPullsTest < Minitest::Test
 
   BODY = "## Bump uri\n\nRun `a1` · no model, $0\n\n<!-- harness-key: r:gem:uri:1.0.1 -->\n<!-- harness-move: uri 1.0.1 -->\n<!-- harness-head: aaa111 -->\n"
 
-  def api_pull(body: BODY, sha: "aaa111", state: "open")
-    { "number" => 7, "title" => "Bump uri", "html_url" => "u", "state" => state, "body" => body, "head" => { "ref" => "harness/gem-uri-1.0.1", "sha" => sha } }
+  BOT = "acme-harness[bot]"
+
+  def api_pull(body: BODY, sha: "aaa111", state: "open", user: BOT, from: "o/r")
+    { "number" => 7, "title" => "Bump uri", "html_url" => "u", "state" => state, "body" => body, "user" => { "login" => user },
+      "head" => { "ref" => "harness/gem-uri-1.0.1", "sha" => sha, "repo" => from && { "full_name" => from } }, "base" => { "repo" => { "full_name" => "o/r" } } }
   end
 
   def lock(gems) = { "content" => Base64.encode64("GEM\n  specs:\n#{gems.map { |n, v| "    #{n} (#{v})\n" }.join}") }
@@ -217,28 +222,56 @@ class HarnessPullsTest < Minitest::Test
   end
 
   def test_list_reads_past_the_first_hundred_pull_requests
-    others = (2..101).map { |n| api_pull.merge("number" => n, "head" => { "ref" => "dana/feature-#{n}", "sha" => "x" }) }
+    others = (2..101).map { |n| api_pull.merge("number" => n, "head" => { "ref" => "dana/feature-#{n}", "sha" => "x", "repo" => { "full_name" => "o/r" } }) }
     old = api_pull.merge("number" => 1, "state" => "closed")
-    pulls = HarnessPulls.list(paged(others.reverse + [old])) # newest first, as GitHub lists them
+    pulls = HarnessPulls.list(paged(others.reverse + [old]), bot: BOT) # newest first, as GitHub lists them
 
     assert_equal [[1, "closed"]], pulls.map { it.values_at(:number, :state) }
     assert_equal %w[pulls?state=all&per_page=100&page=1 pulls?state=all&per_page=100&page=2], @paths
   end
 
   def test_list_stops_at_a_page_that_is_not_full_and_asks_for_one_more_after_a_full_one
-    HarnessPulls.list(paged([api_pull] * 99))
+    HarnessPulls.list(paged([api_pull] * 99), bot: BOT)
     assert_equal 1, @paths.size
 
-    HarnessPulls.list(paged([api_pull] * 100)) # exactly full: only the next page says it was the last
+    HarnessPulls.list(paged([api_pull] * 100), bot: BOT) # exactly full: only the next page says it was the last
     assert_equal 2, @paths.size
   end
 
   def test_list_refuses_a_repository_with_more_than_it_will_read
     endless = ->(path) { (@paths ||= []) << path and [api_pull] * 100 }
     @paths = []
-    error = assert_raises(RuntimeError) { HarnessPulls.list(endless) }
+    error = assert_raises(RuntimeError) { HarnessPulls.list(endless, bot: BOT) }
 
     assert_match(/more than 5000 pull requests/, error.message)
     assert_equal 51, @paths.size
+  end
+
+  # Whose pull request it is comes from GitHub's own facts, not from what its branch is called.
+
+  def listed(*pulls, bot: BOT) = HarnessPulls.list(->(_) { pulls }, bot: bot).size
+
+  def test_list_keeps_only_what_the_bot_opened_from_a_harness_branch_of_this_repository
+    assert_equal 1, listed(api_pull)
+    assert_equal 0, listed(api_pull(from: "stranger/r")), "a fork's branch called harness/..."
+    assert_equal 0, listed(api_pull(from: nil)), "a fork that has since been deleted"
+    assert_equal 0, listed(api_pull(user: "dana")), "a person's own branch called harness/... in this repository"
+    assert_equal 0, listed(api_pull(user: "other-harness[bot]")), "some other bot"
+    assert_equal 0, listed(api_pull.merge("head" => { "ref" => "dana/gem-uri", "sha" => "x", "repo" => { "full_name" => "o/r" } })), "the bot, from another kind of branch"
+  end
+
+  def test_list_keeps_nothing_when_it_does_not_know_who_the_bot_is
+    assert_equal 0, listed(api_pull(user: nil).merge("user" => nil), bot: nil)
+    assert_equal 0, listed(api_pull(user: ""), bot: "")
+  end
+
+  def test_list_keeps_nothing_that_does_not_say_which_repository_it_is_in
+    assert_equal 0, listed(api_pull(from: nil).merge("base" => {}))
+  end
+
+  def test_a_strangers_closed_pull_request_turns_nothing_down
+    theirs = api_pull(state: "closed", user: "stranger", from: "stranger/r")
+    assert_empty HarnessPulls.list(->(_) { [theirs] }, bot: BOT)
+    assert_equal [%w[r:gem:uri:1.0.1]], HarnessPulls.list(->(_) { [api_pull(state: "closed")] }, bot: BOT).map { it[:keys] }
   end
 end

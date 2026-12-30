@@ -122,6 +122,8 @@ spending limit.
 - What has been decided and done is in the **database**. The pages read it. They can ask for a
   job or for another try, but not change what a job may do.
 - What became of a pull request is read from **GitHub**, which is the only place that knows.
+  A pull request counts as the harness's only if GitHub says its bot opened it, from a
+  `harness/` branch of the same repository. The branch name alone is something anyone can copy.
 
 ## Playbooks
 

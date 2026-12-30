@@ -37,7 +37,7 @@ class PullChanges
   def read(project)
     owner, repo = project.owner, project.repo
     token = app.token_for(owner:, repo:, permissions: { pull_requests: "read" }).value
-    HarnessPulls.list(->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) })
+    HarnessPulls.list(->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) }, bot: @bot ||= app.bot_login)
   end
 
   # One the harness closed itself is its own doing. A project no job has worked yet waits for its first.
