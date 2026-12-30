@@ -176,4 +176,33 @@ class HarnessPullsTest < Minitest::Test
     assert_equal ["a20261216-154014", false], HarnessPulls.parse(api_pull(body:)).values_at(:run, :brought_up_to_date)
     assert_equal ["a20261216-154014", true], HarnessPulls.parse(api_pull(body: body.sub("<!--", "#{note}<!--"))).values_at(:run, :brought_up_to_date)
   end
+
+  # Making an open pull request a draft, when doing it again raised its tier.
+
+  def draft(answer, pull: { "node_id" => "PR_abc", "draft" => false })
+    @app = FakeApp.new({ [:post, "/graphql"] => answer })
+    HarnessPulls.make_draft(@app, pull: pull, auth: "t")
+  end
+
+  def test_make_draft_asks_github_to_convert_it_by_its_node_id
+    assert_equal [:draft], draft({ "data" => { "convertPullRequestToDraft" => { "pullRequest" => { "isDraft" => true } } } })
+    assert_equal 1, @app.asked.size
+    method, path, body = @app.asked.first
+    assert_equal [:post, "/graphql"], [method, path]
+    assert_includes body[:query], "convertPullRequestToDraft(input: { pullRequestId: $id })"
+    assert_equal({ id: "PR_abc" }, body[:variables])
+  end
+
+  def test_make_draft_leaves_one_that_already_is_a_draft_alone
+    assert_equal [:draft], draft(nil, pull: { "node_id" => "PR_abc", "draft" => true })
+    assert_empty @app.asked
+  end
+
+  def test_make_draft_says_why_when_github_will_not
+    refused = { "data" => { "convertPullRequestToDraft" => nil }, "errors" => [{ "message" => "Resource not accessible by integration" }] }
+    assert_equal [:left, "Resource not accessible by integration"], draft(refused)
+    assert_equal [:left, "GitHub didn't say why"], draft({ "data" => { "convertPullRequestToDraft" => { "pullRequest" => { "isDraft" => false } } } })
+    assert_equal [:left, "GitHub POST: 502"], draft(RuntimeError.new("GitHub POST: 502"))
+    assert_equal :left, draft({ "data" => {} }, pull: { "draft" => false }).first # no node id to ask with
+  end
 end

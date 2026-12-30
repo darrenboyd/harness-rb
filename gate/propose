@@ -18,6 +18,7 @@ require "json"
 require "tmpdir"
 require "open3"
 require_relative "github_app"
+require_relative "pulls"
 require_relative "../playbooks/gems/proposal"
 
 OWNER, REPO = ENV.fetch("HARNESS_REPO") { abort "set HARNESS_REPO=owner/name: which repo to work on" }.split("/", 2)
@@ -96,7 +97,17 @@ Dir.mktmpdir("harness-propose") do |dir|
     branch = pr.dig("head", "ref")
     left_at = pr["body"].to_s[/<!-- harness-head: (\h+) -->/, 1]
     abort "refusing to refresh ##{refresh}: its branch isn't as the harness left it" unless left_at && left_at == pr.dig("head", "sha")
-    next puts("dry run: nothing pushed. Add --push to replace #{branch} and update ##{refresh}.") unless push
+    # Doing it again can raise the tier, and from tier 2 up a pull request is a draft.
+    to_draft = proposal.draft? && !pr["draft"]
+    next puts("dry run: nothing pushed. Add --push to replace #{branch} and update ##{refresh}#{", which would become a draft" if to_draft}.") unless push
+
+    # Made a draft before anything else changes: if GitHub won't, the pull request is left
+    # exactly as it was, and never ends up ready for review with a body that says it is a draft.
+    if to_draft
+      result, why = HarnessPulls.make_draft(app, pull: pr, auth: token.value)
+      abort "refusing to refresh ##{refresh}: it has to become a draft now, and couldn't be made one: #{why}" unless result == :draft
+      puts "##{refresh} is now a draft: this run is tier #{proposal.tier}"
+    end
 
     # Replace the branch, but only if it is still at the commit just checked. If someone pushes
     # in between, git refuses, and their work stays.
