@@ -3,12 +3,21 @@
 require "digest"
 require "json"
 require "yaml"
+require "time"
 require_relative "baseline"
 require_relative "tier"
+require_relative "../../gate/plain"
 
 # Everything a pull request for a gem upgrade says, written by code from a run's record: its
 # title, branch, commit message and body. No model writes any of it. Where an agent was involved,
-# its words appear once, quoted, under a heading that calls them a claim.
+# its words appear once, as code, under a heading that calls them a claim.
+#
+# Some of what the body shows came through a container: a model's summary, an advisory's title,
+# a check's output. The harness later reads hidden lines in this body as its own record, so
+# none of that text may pose as one, or as the harness's words. Three things keep it so:
+# names, versions and keys must look like names, or the run is refused; every other such
+# string is shown only as code (gate/plain.rb); and the finished body must hold exactly the
+# hidden lines written here, or the run is refused.
 #
 # A run can be proposed only if the record shows all of: a plan, checks that passed before and
 # after, guards that passed, and (for an agent's run) a claim consistent with its diff.
@@ -18,6 +27,7 @@ require_relative "tier"
 class Proposal
   Refused = Class.new(StandardError)
   BATCH_MARK = "<!-- harness-batch -->"
+  RATINGS = %w[none low medium high critical].freeze # an advisory's rating, as the audit gives it
   attr_reader :run, :plan, :guards
 
   def initialize(run)
@@ -26,6 +36,8 @@ class Proposal
     refuse "this run was planted for a test and is not a real change" if File.exist?("#{@run}/planted")
     @guards = read("guards.json") or refuse "the guards haven't been run on it"
     refuse "the guards failed: #{@guards["guards"].reject { |g| g["passed"] }.map { |g| g["guard"] }.join("; ")}" unless @guards["passed"]
+    odd = (@guards["moves"].flat_map { |m| m.values_at("name", "from", "to").compact } + keys).reject { |word| Plain.word?(word) }
+    refuse "these don't look like a gem's name, a version or a key: #{odd.map { |word| word.inspect[0, 40] }.join(", ")}" if odd.any?
     %w[before after].each { |at| refuse "the checks were not run #{at} the change" if gates(at).empty? }
     base_ok, base_why = Baseline.verdict(@run)
     refuse "the baseline wasn't acceptable: #{base_why}" unless base_ok
@@ -84,7 +96,12 @@ class Proposal
   def body(previous: nil, now: Time.now)
     project = JSON.parse(File.read("#{run}/project.json")) # the project's own settings, as read from main for this run
     reasons = plan["gems"].flat_map { |g| g["tier_reasons"] }.uniq + guards["tier_raised_because"]
-    <<~BODY
+    detected = begin
+      Time.iso8601(plan["detected_at"].to_s).utc.iso8601
+    rescue ArgumentError
+      refuse "the plan's detection time isn't a time"
+    end
+    text = <<~BODY
       ## #{title}
 
       **Tier #{tier}**: #{reasons.join("; ")}. #{draft? ? "Opened as a draft: it needs a person to decide it's ready, and to merge it." : "Needs a person to merge it."}
@@ -94,8 +111,8 @@ class Proposal
       ### What changed
 
       #{batch? ? batch_table : guards["moves"].map { |m| "- `#{m["name"]}` #{m["from"]} → #{m["to"]} (#{m["why"]})" }.join("\n")}
-      #{(guards["files"] - ["Gemfile.lock"]).map { |f| "- `#{f}`" }.join("\n")}
-      #{advisories.map { |a| "- Fixes #{a["id"]} (#{a["criticality"] || "unrated"}): #{a["title"]}" }.join("\n")}
+      #{(guards["files"] - ["Gemfile.lock"]).map { |f| "- #{Plain.line(f)}" }.join("\n")}
+      #{advisories.map { |a| "- Fixes #{Plain.line(a["id"], limit: 40)} (#{RATINGS.include?(a["criticality"]) ? a["criticality"] : "unrated"}): #{Plain.line(a["title"])}" }.join("\n")}
 
       ### Evidence
 
@@ -111,13 +128,16 @@ class Proposal
 
       ### #{agent? ? "The agent's notes (a claim, not evidence)" : "How it was made"}
 
-      #{agent? ? claim["summary"].lines.map { |l| "> #{l}" }.join : "By a script: `bundle update --conservative`, on a fresh clone in a container. No model was used.#{" Every gem here is routine: a patch, or a minor step in a gem only development or test loads." if batch?}"}
+      #{agent? ? Plain.block(claim["summary"]) : "By a script: `bundle update --conservative`, on a fresh clone in a container. No model was used.#{" Every gem here is routine: a patch, or a minor step in a gem only development or test loads." if batch?}"}
 
-      Run `#{run_id}` · #{agent? ? format("agent, %d turns, $%.3f%s", verdict["turns"], verdict["cost_usd"], denied_note) : "no model, $0"} · detected #{plan["detected_at"]}
+      Run `#{run_id}` · #{agent? ? format("agent, %d turns, $%.3f%s", verdict["turns"], verdict["cost_usd"], denied_note) : "no model, $0"} · detected #{detected}
 
       #{markers}
     BODY
-      .gsub(/\n{3,}/, "\n\n")
+    text = text.gsub(/\n{3,}/, "\n\n")
+    refuse "the body would hold a hidden line the harness didn't write" unless text.scan("<!--").size == markers.lines.size
+
+    text
   end
 
   # The pieces of work this run answers.
@@ -160,6 +180,7 @@ class Proposal
   def redone(previous, now)
     return "" unless previous
 
+    previous = previous.select { |name, version| Plain.word?(name) && Plain.word?(version) } # read from the old body
     to = planned_moves.to_h { |m| [m["name"], m["to"]] }
     added = (to.keys - previous.keys).sort.map { |name| "`#{name}` #{to[name]}" }
     newer = (to.keys & previous.keys).select { |name| to[name] != previous[name] }.sort.map { |name| "`#{name}` #{previous[name]} → #{to[name]}" }
@@ -189,7 +210,7 @@ class Proposal
   def check_line(at)
     gates(at).map do |name, r|
       note = r[:summary] || (name == "audit" && !r[:passed] ? "advisories against #{File.read("#{run}/gates-#{at}/audit.txt").scan(/^Name: (\S+)$/).flatten.uniq.join(", ")}" : nil)
-      "#{name} #{r[:passed] ? "✅" : "❌"}#{note ? " (#{note})" : ""}"
+      "#{Plain.word?(name) ? name : Plain.line(name, limit: 40)} #{r[:passed] ? "✅" : "❌"}#{note ? " (#{Plain.line(note)})" : ""}" # the check's own output
     end.join(" · ")
   end
 end
