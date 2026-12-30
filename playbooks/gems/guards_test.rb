@@ -79,10 +79,31 @@ class GuardsTest < Minitest::Test
     assert_includes failed(verdict), "every other gem that moved is tied to a planned one"
   end
 
-  def test_a_forced_major_raises_the_tier
-    verdict = check(lock_diff(*PUMA, "-    nio4r (1.9.0)", "+    nio4r (2.8.0)"))
-    assert verdict[:passed]
-    assert_equal 2, verdict[:tier]
+  def test_a_required_gem_that_moves_by_more_than_a_patch_raises_the_tier
+    { "1.9.0" => "major", "2.7.4" => "minor" }.each do |from, step|
+      verdict = check(lock_diff(*PUMA, "-    nio4r (#{from})", "+    nio4r (2.8.0)"))
+
+      assert verdict[:passed], step
+      assert_equal 2, verdict[:tier], step
+      assert_equal ["a required gem moved by more than a patch (nio4r #{from} -> 2.8.0)"], verdict[:tier_raised_because]
+    end
+  end
+
+  def test_a_required_gem_that_moves_by_a_patch_or_is_new_leaves_the_tier_alone
+    patch = check(lock_diff(*PUMA, "-    nio4r (2.8.0)", "+    nio4r (2.8.1)"))
+    added = check(lock_diff(*PUMA, "+    nio4r (2.8.0)"))
+
+    [patch, added].each do |verdict|
+      assert_equal 1, verdict[:tier]
+      assert_empty verdict[:tier_raised_because]
+    end
+  end
+
+  def test_a_planned_gems_own_minor_step_is_not_what_raises_it
+    plan = { "tier" => 1, "gems" => [{ "name" => "puma", "installed" => "8.1.2", "target" => "8.2.0", "tier" => 1, "distance" => "minor" }] }
+    verdict = guards(change: change(lock_diff("-    puma (8.1.2)", "+    puma (8.2.0)")), plan: plan)
+
+    assert_equal [1, []], verdict.values_at(:tier, :tier_raised_because)
   end
 
   def test_going_past_the_target_is_refused

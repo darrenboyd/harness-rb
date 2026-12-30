@@ -102,8 +102,8 @@ one waits a week.
   low tier as a patch that moved by more is a refusal. A gem locked for several platforms is
   judged by the furthest any of them went, and must end at one version on all of them.
 - **Lines of a gem that didn't move:** its requirements and its checksum stay as they were.
-- **Raises the tier once seen:** a required gem moved a major version; a dependent gem had to
-  move; a model changed application code. A batch raised this way opens as a draft
+- **Raises the tier once seen:** a required gem moved by more than a patch; a dependent gem
+  had to move; a model changed application code. A batch raised this way opens as a draft
   and says why.
 - **The pull request says:** what moves from which version to which, then the tier and its
   reasons, what changed, the checks before and after, what a green result doesn't verify, and how
