@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe PullChanges do
   let(:pulls) { { "shop" => [], "blog" => [] } }
-  let(:app) { instance_double(GithubApp, token_for: double(value: "t")) }
+  let(:app) { instance_double(GithubApp, token_for: double(value: "t"), bot_login: "acme-harness[bot]") }
 
   before do
     %w[shop blog].each do |name|
@@ -15,10 +15,11 @@ RSpec.describe PullChanges do
     end
   end
 
-  def pull(number, state, at: 10.minutes.ago, by_harness: false, branch: "harness/gem-puma-1.0.#{number}")
+  def pull(number, state, at: 10.minutes.ago, by_harness: false, branch: "harness/gem-puma-1.0.#{number}", by: "acme-harness[bot]", from: "acme/shop")
     time = at.utc.iso8601
     { "number" => number, "html_url" => "https://github.com/acme/shop/pull/#{number}", "state" => state == "open" ? "open" : "closed",
-      "merged_at" => (time if state == "merged"), "closed_at" => (time unless state == "open"), "head" => { "ref" => branch },
+      "merged_at" => (time if state == "merged"), "closed_at" => (time unless state == "open"), "user" => { "login" => by },
+      "head" => { "ref" => branch, "repo" => { "full_name" => from } }, "base" => { "repo" => { "full_name" => "acme/shop" } },
       "body" => "<!-- harness-key: shop:gem:puma:1.0.#{number} -->\n#{"<!-- harness-closed: on-main -->" if by_harness}" }
   end
 
@@ -42,6 +43,13 @@ RSpec.describe PullChanges do
     pulls["shop"] = [ pull(1, "closed", by_harness: true), pull(2, "merged", branch: "dana/fix") ]
 
     expect(news).to be_empty
+  end
+
+  it "has no news of a pull request from a harness branch that the harness didn't open" do
+    pulls["shop"] = [ pull(1, "closed", by: "dana"), pull(2, "closed", from: "stranger/shop") ]
+
+    expect(news).to be_empty
+    expect(WorkItem.count).to eq(0)
   end
 
   it "waits until a person has stopped merging" do

@@ -56,7 +56,7 @@ class TrackRecord
     owner, repo = project.owner, project.repo
     token = app.token_for(owner:, repo:, permissions: { pull_requests: "read", contents: "read" }).value
     get = ->(path) { app.request(:get, "/repos/#{owner}/#{repo}/#{path}", auth: token) }
-    pulls = HarnessPulls.list(get)
+    pulls = HarnessPulls.list(get, bot: @bot ||= app.bot_login)
     pulls.each { keep(project.name, it) }
     settle(project.name, pulls, get, now:)
     find_problems(project.name, pulls, get, "#{owner}/#{repo}", now:)
