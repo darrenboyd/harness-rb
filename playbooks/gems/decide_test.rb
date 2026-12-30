@@ -324,7 +324,7 @@ class DecideTest < Minitest::Test
     assert_equal [%w[pg], %w[rubocop], %w[uri]], all.map(&:names).sort
     assert all.none?(&:batch)
     assert_equal %i[attempt attempt attempt], all.map(&:action)
-    assert_match(/alone, since a1 couldn't do it together with others/, all.first.reason)
+    assert_match(/alone, since the batch broke a check in a1/, all.first.reason)
   end
 
   def test_gems_tried_alone_after_a_batch_broke_stay_out_of_the_next_batch_but_new_ones_form_one
@@ -515,5 +515,17 @@ class DecideTest < Minitest::Test
 
     assert_equal [31], closes(Decide.call(candidates: candidates, pulls: [family], ledger: apart, now: NOW, allowance: 2))
     assert_empty closes(Decide.call(candidates: candidates, pulls: [family], ledger: apart, now: NOW, allowance: 1))
+  end
+
+  def test_a_batch_of_one_gem_that_broke_gets_its_turn_as_a_single_upgrade_and_is_then_parked
+    broke = [{ "outcome" => "batch_broke", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 1 }]
+    alone = decisions([routine("puma")], ledger: { key("puma") => broke }).first
+
+    assert_equal [:attempt, nil], [alone.action, alone.batch]
+    assert_equal "patch, runtime; alone, since the batch broke a check in a1", alone.reason
+
+    # Alone it breaks again, and no repair comes of it: now it waits for a person.
+    again = broke + [{ "outcome" => "broke", "at" => "2026-12-05T11:00:00Z", "run" => "a2", "gems" => 1 }]
+    assert_equal [:parked, "broke in a2; needs a person"], decide([routine("puma")], ledger: { key("puma") => again })["puma"]
   end
 end
