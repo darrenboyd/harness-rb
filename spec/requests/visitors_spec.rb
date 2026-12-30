@@ -9,6 +9,15 @@ RSpec.describe "A visitor, who hasn't signed in", signed_out: true do
             sessions#new rails/health#show].freeze
   MARK = "zzcanary"
 
+  # The link in the note is a setting. A developer's own shell may have it set, and to a site
+  # these tests say a visitor is never sent to: each test starts without it and sets what it needs.
+  around do |example|
+    was = ENV.delete("HARNESS_ABOUT_URL")
+    example.run
+  ensure
+    was ? ENV["HARNESS_ABOUT_URL"] = was : ENV.delete("HARNESS_ABOUT_URL")
+  end
+
   let!(:project) { Project.create!(name: "#{MARK}-app", owner: "#{MARK}-owner", repo: "#{MARK}-repo", public_name: "library") }
   let!(:item) do
     WorkItem.create!(key: "#{MARK}-app:gem:puma:1.0.1", project: project.name, job_type: "gem_upgrade", state: "queued", tier: 1, title: "puma 1.0.0 → 1.0.1",
@@ -105,13 +114,6 @@ RSpec.describe "A visitor, who hasn't signed in", signed_out: true do
   end
 
   describe "the note at the top of each page" do
-    around do |example|
-      was = ENV["HARNESS_ABOUT_URL"]
-      example.run
-    ensure
-      was ? ENV["HARNESS_ABOUT_URL"] = was : ENV.delete("HARNESS_ABOUT_URL")
-    end
-
     it "says what this is and what is left out, on every open page, and links to where it is explained" do
       ENV["HARNESS_ABOUT_URL"] = "https://example.com/the-guide"
 
@@ -123,8 +125,6 @@ RSpec.describe "A visitor, who hasn't signed in", signed_out: true do
     end
 
     it "has no link when there is nowhere to send them" do
-      ENV.delete("HARNESS_ABOUT_URL")
-
       get root_path
 
       expect(response.body).to include("You are reading a working harness", "Waiting for a person")
