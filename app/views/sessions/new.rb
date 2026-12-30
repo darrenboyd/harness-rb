@@ -15,7 +15,9 @@ class Views::Sessions::New < Views::Base
       p(class: "mb-6 rounded-lg bg-alert px-3 py-2 text-sm text-alert-ink") { @alert } if @alert
       return p(class: "text-sm") { "Signing in needs HTTPS, so that a password never crosses the network in the clear. Open this page at an https:// address." } if @needs_https
 
-      form(action: session_path, method: "post", class: "space-y-4") do
+      # A plain browser submit, not one Turbo sends in the background: a password manager
+      # watches for the first kind to offer to save the password.
+      form(action: session_path, method: "post", class: "space-y-4", data: { turbo: "false" }) do
         input(type: "hidden", name: "authenticity_token", value: form_authenticity_token)
         label(class: "block text-sm font-medium") do
           plain "Email address"

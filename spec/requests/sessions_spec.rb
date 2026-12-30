@@ -31,6 +31,12 @@ RSpec.describe "Signing in" do
       expect(item.reload.state).to eq("needs_human")
     end
 
+    it "offers a form a password manager can follow: named fields, sent by the browser itself" do
+      get new_session_path
+
+      expect(response.body).to include('data-turbo="false"', 'autocomplete="username"', 'autocomplete="current-password"')
+    end
+
     it "leaves the health check open" do
       get rails_health_check_path
       expect(response).to have_http_status(:ok)
