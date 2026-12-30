@@ -110,7 +110,10 @@ one waits a week.
   and says why.
 - **The pull request says:** what moves from which version to which, then the tier and its
   reasons, what changed, the checks before and after, what a green result doesn't verify, and how
-  it was made. All of it is written by code. A model's words appear once, quoted, as a claim.
+  it was made. All of it is written by code. A model's words appear once, as a claim. They, and
+  any other text that came through a container (an advisory's title, a check's output), are
+  shown only as code, where nothing renders and no hidden line can be forged. A name or version
+  that doesn't look like one refuses the run.
   A table of every gem, runtime gems first.
 - **If main moves:** the pull request is brought up to date, or done again where main's change
   could matter; closed if main already has it. **If a newer version becomes the target,** the

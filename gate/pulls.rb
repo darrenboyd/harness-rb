@@ -3,6 +3,7 @@
 require "uri"
 require "base64"
 require_relative "../playbooks/gems/main_moved"
+require_relative "plain"
 
 # The harness's pull requests on a repo, as GitHub has them. GitHub is the only place that knows
 # whether a proposal was merged, closed or left open, so the job's decisions and the work table
@@ -120,9 +121,9 @@ module HarnessPulls
 
     on = "Closed by the harness on #{now.utc.strftime("%Y-%m-%d")}"
     note = if pull[:newer]
-      "#{on}: a newer version is out (#{pull[:newer].join(", ")}), which the harness proposes in place of this.\n\n<!-- harness-closed: newer -->\n"
+      "#{on}: a newer version is out (#{pull[:newer].map { |gem| Plain.line(gem, limit: 80) }.join(", ")}), which the harness proposes in place of this.\n\n<!-- harness-closed: newer -->\n"
     else
-      "#{on}: `main` already has what this proposes (#{pull[:on_main].join(", ")}).\n\n<!-- harness-closed: on-main -->\n"
+      "#{on}: `main` already has what this proposes (#{pull[:on_main].map { |gem| Plain.line(gem, limit: 80) }.join(", ")}).\n\n<!-- harness-closed: on-main -->\n"
     end
     app.request(:patch, path, auth: token, body: { state: "closed", body: current["body"].sub(/^<!-- harness-/) { "#{note}#{it}" } })
     [:closed]

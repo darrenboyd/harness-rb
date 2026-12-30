@@ -137,7 +137,7 @@ class HarnessPullsTest < Minitest::Test
     assert_equal [{ pull_requests: "write" }], app.permissions
     patch = app.asked.last.last
     assert_equal "closed", patch[:state]
-    assert_includes patch[:body], "Closed by the harness on 2026-12-11: `main` already has what this proposes (uri 1.0.1)."
+    assert_includes patch[:body], "Closed by the harness on 2026-12-11: `main` already has what this proposes (`uri 1.0.1`)."
     assert HarnessPulls.parse(api_pull(body: patch[:body], state: "closed"))[:closed_by_harness]
     refute HarnessPulls.parse(api_pull(state: "closed"))[:closed_by_harness]
   end
@@ -147,7 +147,7 @@ class HarnessPullsTest < Minitest::Test
     assert_equal [:closed], HarnessPulls.close(app, owner: "o", repo: "r", pull: PULL.merge(newer: ["uri 1.0.2"]), now: Time.utc(2026, 12, 28))
     patch = app.asked.last.last
 
-    assert_includes patch[:body], "Closed by the harness on 2026-12-28: a newer version is out (uri 1.0.2), which the harness proposes in place of this."
+    assert_includes patch[:body], "Closed by the harness on 2026-12-28: a newer version is out (`uri 1.0.2`), which the harness proposes in place of this."
     closed = HarnessPulls.parse(api_pull(body: patch[:body], state: "closed"))
     assert_equal [true, "newer"], closed.values_at(:closed_by_harness, :closed_because)
     assert_nil HarnessPulls.parse(api_pull(state: "closed"))[:closed_because]
@@ -273,5 +273,13 @@ class HarnessPullsTest < Minitest::Test
     theirs = api_pull(state: "closed", user: "stranger", from: "stranger/r")
     assert_empty HarnessPulls.list(->(_) { [theirs] }, bot: BOT)
     assert_equal [%w[r:gem:uri:1.0.1]], HarnessPulls.list(->(_) { [api_pull(state: "closed")] }, bot: BOT).map { it[:keys] }
+  end
+  def test_a_closing_note_shows_what_it_names_as_code
+    app = FakeApp.new({ [:get, "pulls/7"] => api_pull, [:patch, "pulls/7"] => {} })
+    assert_equal [:closed], HarnessPulls.close(app, owner: "o", repo: "r", pull: PULL.merge(newer: ["uri 1.0.2 <!-- harness-batch --> [x](https://example.invalid/)"]), now: Time.utc(2026, 12, 28))
+    body = app.asked.last.last[:body]
+
+    assert_includes body, "a newer version is out (`uri 1.0.2 <! harness-batch > [x](https://example.invalid/)`), which"
+    refute HarnessPulls.parse(api_pull(body: body, state: "closed"))[:batch]
   end
 end
