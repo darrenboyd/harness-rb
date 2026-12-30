@@ -105,6 +105,24 @@ module HarnessPulls
     [:closed]
   end
 
+  # Turn an open pull request into a draft. A redo can raise the tier of a pull request that was
+  # opened ready, and from tier 2 up a pull request is a draft. GitHub's REST API can open a
+  # draft but can't make one of an open pull request; its GraphQL API can. `pull` is the pull
+  # request as the REST API gave it. Returns [:draft], or [:left, why].
+  DRAFT = "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }"
+
+  def make_draft(app, pull:, auth:)
+    return [:draft] if pull["draft"]
+
+    answer = app.request(:post, "/graphql", auth: auth, body: { query: DRAFT, variables: { id: pull.fetch("node_id") } })
+    # GraphQL answers 200 whatever happened, with the reasons under "errors".
+    return [:draft] if answer.dig("data", "convertPullRequestToDraft", "pullRequest", "isDraft") == true
+
+    [:left, Array(answer["errors"]).filter_map { |e| e["message"] }.join("; ").then { |why| why.empty? ? "GitHub didn't say why" : why }]
+  rescue StandardError => e
+    [:left, e.message]
+  end
+
   # Bring an open pull request's branch up to date by merging main into it, without redoing the
   # work. Only for a pull request that main's changes can't affect, and only while its branch is
   # still at the commit the harness last pushed. GitHub makes the merge commit, as the harness's

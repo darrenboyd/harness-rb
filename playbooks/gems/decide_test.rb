@@ -449,4 +449,71 @@ class DecideTest < Minitest::Test
 
     assert_equal ["#62: main already has what it proposes (date 1.0.0)", nil], [all.first.reason, all.first.newer]
   end
+
+  # Closed for a newer version only when the newer version is worked on in the same turn.
+
+  def closes(all) = all.select { it.action == :close }.map(&:pull)
+
+  def test_it_is_left_open_while_the_batch_its_newer_version_would_join_is_waiting
+    someone_pushed = batch_pull(70, "open", %w[uri], head: "a-persons-commit")
+    closed_this_week = batch_pull(70, "closed", %w[uri], closed_at: (NOW - 2 * 86_400).iso8601)
+
+    [someone_pushed, closed_this_week].each do |batch|
+      all = decisions([routine("puma")], pulls: [older(62, "puma"), batch])
+      assert_empty closes(all), batch[:state]
+      assert_equal [[%w[puma], :skip, "#62 already moves it"]], all.map { [it.names, it.action, it.reason] }
+    end
+  end
+
+  def test_it_is_closed_when_its_newer_version_goes_into_the_batch
+    opened = decisions([routine("puma")], pulls: [older(62, "puma")])
+    assert_equal [[:close, nil], [:attempt, true]], opened.map { [it.action, it.batch] }
+
+    joined = decisions([routine("puma"), routine("uri")], pulls: [older(62, "puma"), batch_pull(70, "open", %w[uri])])
+    assert_equal [62], closes(joined)
+    assert_equal [[:refresh, 70, %w[puma]]], joined.reject { it.action == :close || it.action == :skip }.map { [it.action, it.pull, it.added] }
+  end
+
+  def test_it_is_left_open_when_closing_it_would_still_leave_no_room_under_the_cap
+    all = decisions([candidate("puma", tier: 2)], pulls: [older(62, "puma"), pull(63, "open"), pull(64, "open"), pull(65, "open")])
+
+    assert_empty closes(all)
+    assert_equal [:skip], all.map(&:action)
+  end
+
+  def test_it_is_left_open_when_the_jobs_allowance_is_used_up_before_its_newer_version
+    behind = [pull(63, "open", keys: [key("aaa")], behind: 1), pull(64, "open", keys: [key("bbb")], behind: 1)]
+    candidates = [candidate("puma", tier: 2), candidate("aaa", tier: 2), candidate("bbb", tier: 2)]
+
+    two = Decide.call(candidates: candidates, pulls: [older(62, "puma"), *behind], ledger: {}, now: NOW)
+    assert_empty closes(two)
+    assert_equal %i[refresh refresh skip], two.map(&:action)
+
+    three = Decide.call(candidates: candidates, pulls: [older(62, "puma"), *behind], ledger: {}, now: NOW, allowance: 3)
+    assert_equal [62], closes(three)
+    assert_equal [:close, :refresh, :refresh, :attempt], three.map(&:action)
+
+    assert_empty closes(Decide.call(candidates: [candidate("puma")], pulls: [older(62, "puma")], ledger: {}, now: NOW, allowance: 0))
+  end
+
+  def test_one_left_open_takes_the_place_another_ones_newer_version_needed
+    # Two such pull requests and one other open. Closing both leaves room for both newer versions.
+    both = decisions([candidate("aaa", tier: 2), candidate("bbb", tier: 2)], pulls: [older(61, "aaa"), older(62, "bbb"), pull(63, "open")])
+    assert_equal [61, 62], closes(both).sort
+
+    # With the allowance at one, only the first is replaced, and the other stays open.
+    one = Decide.call(candidates: [candidate("aaa", tier: 2), candidate("bbb", tier: 2)], pulls: [older(61, "aaa"), older(62, "bbb"), pull(63, "open")], ledger: {}, now: NOW, allowance: 1)
+    assert_equal [61], closes(one)
+    assert_equal [[%w[aaa], :close], [%w[aaa], :attempt], [%w[bbb], :skip]], one.map { [it.names, it.action] }
+  end
+
+  def test_a_pull_request_for_two_gems_is_left_open_unless_both_newer_versions_are_worked_on
+    family = pull(31, "open", keys: [key("phlex", "1.0.0"), key("phlex-rails", "1.0.0")], moves: %w[phlex phlex-rails])
+    candidates = [candidate("phlex", tier: 2), candidate("phlex-rails", tier: 2)].map { it.merge("family" => "phlex") }
+    # Tried together and came to nothing, so each is now tried alone: two pieces of work.
+    apart = candidates.to_h { [it["key"], [{ "outcome" => "not_moved", "at" => "2026-12-05T10:00:00Z", "run" => "a1", "gems" => 2 }]] }
+
+    assert_equal [31], closes(Decide.call(candidates: candidates, pulls: [family], ledger: apart, now: NOW, allowance: 2))
+    assert_empty closes(Decide.call(candidates: candidates, pulls: [family], ledger: apart, now: NOW, allowance: 1))
+  end
 end

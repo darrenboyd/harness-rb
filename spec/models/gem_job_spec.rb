@@ -277,6 +277,14 @@ RSpec.describe GemJob do
       expect(Run.count).to eq(0)
     end
 
+    it "leaves it open when the job has no work left to give its newer version" do
+      decisions = job(push: true, close:, max: 0).call
+
+      expect(closed).to be_empty
+      expect(decisions.map(&:action)).to eq([ :skip ])
+      expect(Run.count).to eq(0)
+    end
+
     it "closes nothing without push, and still tries the newer one without proposing it" do
       job(close:).call
 

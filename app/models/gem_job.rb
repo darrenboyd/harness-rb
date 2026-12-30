@@ -84,7 +84,7 @@ class GemJob
     WorkItem.sync_pulls(@project, pulls)
 
     # 3. Decide.
-    decisions = Decide.call(candidates: detection["candidates"], pulls:, ledger: Run.history(@project))
+    decisions = Decide.call(candidates: detection["candidates"], pulls:, ledger: Run.history(@project), allowance: @max)
     say "#{pulls.count { it[:state] == "open" }} harness pull request(s) open, of #{pulls.size} ever"
     decisions.each { say format("  %-8s %-34s %s", it.action, it.names.join(" + "), it.reason) }
     # An open pull request for work the detector no longer finds can't be refreshed: there's nothing to redo.
