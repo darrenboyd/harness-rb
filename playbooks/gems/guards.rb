@@ -44,9 +44,13 @@ module Guards
     moves = lockfile_moves(lock_diff, plan, lock_after)
     tier = plan["tier"]
     raised = []
-    if moves.any? { |m| m[:why] == "forced" && m[:distance] == "major" } && tier < 2
+    # A gem nobody planned to move, required by one that was. The tier rules send a minor step
+    # in a runtime gem to a person, and the gate doesn't know which gems are runtime, so any
+    # required gem that moves by more than a patch is read by a person.
+    bigger = moves.select { |m| m[:why] == "forced" && m[:distance] && m[:distance] != "patch" }
+    if bigger.any? && tier < 2
       tier = 2
-      raised << "a forced gem moved a major version"
+      raised << "a required gem moved by more than a patch (#{bigger.map { |m| "#{m[:name]} #{m[:from]} -> #{m[:to]}" }.join(", ")})"
     end
     if moves.any? { |m| m[:why] == "dependent" } && tier < 2
       tier = 2
