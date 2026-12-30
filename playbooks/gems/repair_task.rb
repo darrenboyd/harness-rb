@@ -8,6 +8,7 @@
 
 require "json"
 require_relative "changelog"
+require_relative "fence"
 
 run = ARGV.fetch(0).chomp("/")
 plan = JSON.parse(File.read("#{run}/plan.json"))
@@ -58,7 +59,7 @@ puts <<~TASK
 
   The text between the markers is output captured by the script.
 
-  #{failed.map { |name| "<check-output name=\"#{name}\">\n#{tail.(name)}</check-output>" }.join("\n\n")}
+  #{failed.map { |name| Fence.wrap("check-output", tail.(name), name: name) }.join("\n\n")}
 
   ## Changelogs
 
@@ -68,6 +69,6 @@ puts <<~TASK
 
   #{plan["gems"].map { |g|
     log = Changelog.between(g["name"], g["installed"], g["target"])
-    log ? "<changelog gem=\"#{g["name"]}\" source=\"#{log[:source]}\">\n#{log[:text]}\n</changelog>" : "<changelog gem=\"#{g["name"]}\">none could be fetched</changelog>"
+    log ? Fence.wrap("changelog", log[:text], gem: g["name"], source: log[:source]) : Fence.wrap("changelog", "none could be fetched", gem: g["name"])
   }.join("\n\n")}
 TASK

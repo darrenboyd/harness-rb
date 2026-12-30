@@ -35,9 +35,12 @@ commit="$(git -C "$work/repo" rev-parse HEAD)"
 worker/project-config "$work/repo" "$project" > "$work/project.json" # .harness.yml, or stop
 git clone --quiet --depth 1 https://github.com/rubysec/ruby-advisory-db.git "$work/advisories"
 
-proxy=http://harness-proxy:3128
+# The gem registry is reached through the proxy's read-only door (worker/proxy/squid.conf).
+proxy=http://harness-proxy:3128 registry=http://harness-proxy:3129
 docker run -d --name "$container" --network harness-net \
   -e HTTPS_PROXY="$proxy" -e HTTP_PROXY="$proxy" -e https_proxy="$proxy" -e http_proxy="$proxy" \
+  -e NO_PROXY=localhost,127.0.0.1,harness-proxy -e no_proxy=localhost,127.0.0.1,harness-proxy \
+  -e "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$registry" -e HARNESS_REGISTRY="$registry" \
   "${HARNESS_IMAGE:-harness-worker:$project}" sleep infinity >/dev/null
 docker cp "$work/repo/." "$container:/home/worker/repo"
 docker exec "$container" mkdir -p /home/worker/.local/share
@@ -52,5 +55,5 @@ mkdir -p "${HARNESS_DATA:-.}/detections"
 out="${HARNESS_DATA:-.}/detections/$project-$stamp.json"
 docker exec "$container" ruby /home/worker/detector.rb > "$out"
 
-playbooks/gems/add-tiers "$out" "$project" "$commit" "$work/project.json" "$work/repo/Gemfile.lock"
+playbooks/gems/add-tiers "$out" "$project" "$commit" "$work/project.json" "$work/repo" "$work/advisories"
 echo "-> $out"

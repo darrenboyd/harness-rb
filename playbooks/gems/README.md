@@ -43,7 +43,20 @@ back to updating by hand. That is what the batch is for.
   whether the `Gemfile` names it, how old the target is, what holds it back, its advisories, its
   family.
 - **Waits:** the cooldown in the project's `Gemfile`, in days. A fix for an advisory may skip it.
-- **Runs in a worker,** because reading a `Gemfile` runs it.
+- **Runs in a worker,** because reading a `Gemfile` runs it. So what it finds is a container's
+  word, and trusted code checks all it can before anything is decided (`check_detection.rb`):
+  - **Found out again, and the detector's version thrown away:** the cooldown (the `Gemfile`'s
+    text), each gem's advisories (the advisory database), the target's release date
+    (rubygems.org), the size of the step, the key, the time.
+  - **Must agree, or the whole detection is refused:** every gem is in the lockfile at the
+    version given; a target is a newer release that rubygems.org lists; no gem with an advisory
+    is left out, and its target fixes it; only such a fix is younger than the cooldown.
+  - **Still the detector's word,** because only running the `Gemfile` can say: which groups load
+    a gem, what the `Gemfile` requires, and which version bundler would accept. A detector that
+    lied about groups could make a minor step in a runtime gem routine, and no more: a major
+    step, an advisory, Rails and the `sensitive` list don't depend on it. One that lied about
+    a target could name another real, old-enough, newer release, which the checks and CI still
+    judge.
 
 ## Tiers
 

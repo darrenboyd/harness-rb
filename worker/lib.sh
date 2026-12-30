@@ -45,12 +45,15 @@ harness_container() {
     git -C "$clone/repo" -c user.name=harness -c user.email=harness@localhost commit --quiet -m "Planted for a harness test"
     echo "$HARNESS_PLANT" > "$out/planted"
   fi
-  local proxy=http://harness-proxy:3128 key=()
+  # The two doors of the proxy (worker/proxy/squid.conf): a tunnel to the model's API, and the
+  # gem registry to read from. Bundler is told to use the second in place of rubygems.org.
+  local proxy=http://harness-proxy:3128 registry=http://harness-proxy:3129 key=()
   [ "${1:-}" = with-api-key ] && key=(-e ANTHROPIC_API_KEY)
   ANTHROPIC_API_KEY="${HARNESS_WORKER_API_KEY:-}" \
     docker run -d --name "$container" --network harness-net "${key[@]}" \
       -e HTTPS_PROXY="$proxy" -e HTTP_PROXY="$proxy" -e https_proxy="$proxy" -e http_proxy="$proxy" \
-      -e NO_PROXY=localhost,127.0.0.1 \
+      -e NO_PROXY=localhost,127.0.0.1,harness-proxy -e no_proxy=localhost,127.0.0.1,harness-proxy \
+      -e "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$registry" -e HARNESS_REGISTRY="$registry" \
       -e PGHOST="$database" -e PGUSER=postgres -e PGPASSWORD=postgres \
       "${HARNESS_IMAGE:-harness-worker:${HARNESS_REPO#*/}}" sleep infinity >/dev/null
   docker cp "$clone/repo/." "$container:/home/worker/repo"
