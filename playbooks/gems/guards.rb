@@ -6,8 +6,10 @@ require "bundler"
 # the container left. The checks (rspec and the rest) say the app still works. The guards say the
 # change is the one that was asked for, and nothing else.
 #
-# Nothing here trusts what the container said it did. The inputs are the diff, the lockfile as it
-# ended up, and the plan the harness made before the container started.
+# Nothing here trusts what the container said it did, and nothing here parses text the container
+# wrote. The inputs are the change as this side's own git read it from a clean copy (see
+# gate/read_change.rb: the files, the Gemfile's and lockfile's diff, the lockfile as it ends up),
+# and the plan the harness made before the container started.
 module Guards
   # Paths a change may touch. With no model there is nothing to edit but the lockfile. An agent
   # repairing a failed upgrade may also change the app, but never the specs, CI or the tooling,
@@ -17,6 +19,7 @@ module Guards
     hold: [%r{\AGemfile(\.lock)?\z}], # lifting a version hold also edits the Gemfile
     agent: [%r{\AGemfile(\.lock)?\z}, %r{\A(app|lib|config)/}]
   }.freeze
+  LINKS = %w[120000 160000].freeze # a symbolic link, a submodule
   NEVER = [%r{\Aspec/}, %r{\Atest/}, %r{\A\.github/}, %r{\Aconfig/ci\.rb\z}, %r{\Abin/}, %r{\A\.rubocop}, %r{\A\.harness\.yml\z}].freeze
 
   # Lines a version bump may change in a lockfile: a resolved gem, one of its dependencies, or a
@@ -27,8 +30,12 @@ module Guards
 
   module_function
 
-  def check(diff:, plan:, lock_after:, mode: :attempt)
-    files = diff.scan(%r{^diff --git a/(\S+) b/(\S+)$}).flatten.uniq
+  def check(change:, plan:, mode: :attempt)
+    applies = change["applies"] == true
+    listed = applies ? change.fetch("files") : []
+    files = listed.map { |f| f["path"] }
+    diff = applies ? change.fetch("diff") : ""
+    lock_after = change["lock_after"]
     lock_diff = diff[%r{^diff --git a/Gemfile\.lock b/Gemfile\.lock\n.*?(?=^diff --git |\z)}m].to_s
     moves = lockfile_moves(lock_diff, plan, lock_after)
     tier = plan["tier"]
@@ -52,12 +59,16 @@ module Guards
     planned_line = Regexp.union(plan["gems"].map { |g| /gem\s+["']#{Regexp.escape(g["name"])}["']/ })
 
     results = [
+      guard("the diff applies to a clean copy of main", applies ? [] : [change["error"].to_s]) { |bad| bad.first },
+      guard("no file is a link or a submodule", listed.select { |f| LINKS.include?(f["mode"]) }) { |bad| "links: #{bad.map { |f| f["path"] }.join(", ")}" },
       guard("only allowed files changed", files.reject { |f| ALLOWED.fetch(mode).any? { |ok| f.match?(ok) } }) { |bad| "not allowed: #{bad.join(", ")}" },
       guard("no spec, CI or tooling file changed", files.select { |f| NEVER.any? { |no| f.match?(no) } }) { |bad| "changed: #{bad.join(", ")}" },
       guard("the lockfile changed only gem versions", lock_diff.lines.grep(/\A[-+](?![-+])/).reject { |l| l.match?(LOCK_LINE) }) { |bad| "other lines changed: #{bad.first(3).map(&:strip).join(" | ")}" },
       guard("the Gemfile changed only the planned gems' lines", gemfile_diff.lines.grep(/\A[-+](?![-+])/).reject { |l| l.match?(planned_line) || l.match?(/\A[-+]\s*(#.*)?\z/) }) { |bad| "other lines changed: #{bad.first(3).map(&:strip).join(" | ")}" },
       # The detector's target is the most a gem may move. Bundler may settle on less.
       guard("every planned gem moved forward, and no further than its target", plan["gems"].reject { |g| moves.any? { |m| m[:name] == g["name"] && m[:to] && Gem::Version.new(m[:to]) > Gem::Version.new(g["installed"]) && Gem::Version.new(m[:to]) <= Gem::Version.new(g["target"]) } }) { |bad| "not within range: #{bad.map { |g| g["name"] }.join(", ")}" },
+      guard("every gem is locked at one version, on every platform", moves.select { |m| m[:mixed] }) { |bad| "more than one version: #{bad.map { |m| m[:name] }.join(", ")}" },
+      guard("only gems that moved have other lines changed", stray_lines(lock_diff, moves)) { |bad| "changed without moving: #{bad.first(3).join(" | ")}" },
       guard("every other gem that moved is tied to a planned one", moves.select { |m| m[:why] == "unexplained" }) { |bad| "unexplained: #{bad.map { |m| "#{m[:name]} #{m[:from]} -> #{m[:to]}" }.join(", ")}" },
       guard("no gem went backwards", moves.select { |m| m[:from] && m[:to] && Gem::Version.new(m[:to]) < Gem::Version.new(m[:from]) }) { |bad| "downgraded: #{bad.map { |m| m[:name] }.join(", ")}" },
       # The tier came from the size of step the worker reported. Here the size is read from the
@@ -88,24 +99,46 @@ module Guards
   # depends on a planned gem and had to move to stay compatible ("dependent", found by walking up);
   # or nothing explains it.
   def lockfile_moves(lock_diff, plan, lock_after)
-    removed, added = {}, {}
+    removed, added = Hash.new { |h, k| h[k] = [] }, Hash.new { |h, k| h[k] = [] }
     lock_diff.each_line do |line|
       next unless (m = line.match(/\A([-+]) {4}(\S+) \((\S+)\)\s*\z/))
       # A gem with compiled code is locked once per platform, as "pg (1.7.1-x86_64-linux)".
-      # The version is the part before the platform.
-      (m[1] == "-" ? removed : added)[m[2]] = m[3][/\A[^-]+/]
+      # The version is the part before the platform. Every platform's line is kept: the gem is
+      # judged by the furthest any of them went.
+      (m[1] == "-" ? removed : added)[m[2]] |= [m[3][/\A[^-]+/]]
     end
+    furthest = ->(versions) { versions.max_by { |v| Gem::Version.new(v) } }
     planned = plan["gems"].map { |g| g["name"] }
     reachable = reachable_from(planned, lock_after)
     dependents = dependents_of(planned, lock_after)
     (removed.keys | added.keys).sort.map do |name|
-      from, to = removed[name], added[name]
+      from, to = furthest.(removed[name]), furthest.(added[name])
       why = if planned.include?(name) then "planned"
       elsif to && reachable.include?(name) then "forced"
       elsif to && dependents.include?(name) then "dependent"
       else "unexplained"
       end
-      { name: name, from: from, to: to, why: why, distance: from && to ? distance(from, to) : nil }
+      { name: name, from: from, to: to, why: why, distance: from && to ? distance(from, to) : nil,
+        mixed: removed[name].size > 1 || added[name].size > 1 }.reject { |key, value| key == :mixed && !value }
+    end
+  end
+
+  # Changed lines that belong to a gem whose version didn't change: one of its requirements, or
+  # its checksum. A gem at the same version requires what it always did and has the checksum it
+  # always had, so such a line is not part of any upgrade. The diff carries the whole lockfile
+  # as context, so every requirement line sits under its gem's own line.
+  def stray_lines(lock_diff, moves)
+    moved = moves.map { |m| m[:name] }
+    under = nil
+    lock_diff.each_line.filter_map do |line|
+      if (m = line.match(/\A[-+ ] {4}(\S+) \(\S+\)\s*\z/)) then under = m[1]
+      elsif line.match?(/\A[-+ ] {0,3}\S/) then under = nil # a section heading: no gem above
+      end
+      next unless line.match?(/\A[-+](?![-+])/)
+
+      if (m = line.match(/\A[-+] {2}(\S+) \(\S+\) sha256=/)) then line.strip unless moved.include?(m[1])
+      elsif line.match?(/\A[-+] {6}\S/) then line.strip unless under && moved.include?(under)
+      end
     end
   end
 

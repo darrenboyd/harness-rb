@@ -98,8 +98,11 @@ harness_collect() {
   docker exec "$container" git -C /home/worker/repo add -A
   docker exec "$container" git -C /home/worker/repo status --short > "$out/status.txt"
   docker exec "$container" git -C /home/worker/repo diff --cached > "$out/changes.diff"
-  # The lockfile as it ended up, for the guards to read as data.
-  docker cp "$container:/home/worker/repo/Gemfile.lock" "$out/Gemfile.lock.after" 2>/dev/null || true
+  # That diff is the worker's text. What it really changes is read here, by this side's git on
+  # the clean clone this side made: the files, and the lockfile as it ends up. The guards read
+  # that. If this fails there is nothing for them to read, and they refuse.
+  rm -f "$out/change.json"
+  "$harness_root/gate/read-change" "$clone/repo" "$out" > "$out/change.txt" 2>&1 || true
 }
 
 # harness_network_log: everything this run tried to reach, allowed or denied, from the proxy's log.
