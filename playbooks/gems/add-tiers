@@ -3,12 +3,14 @@
 
 # Say which project a detection file is for, add a tier to every candidate, and print a summary.
 #
-#   playbooks/gems/add-tiers detections/<project>-<timestamp>.json <project> <commit> <project.json> <Gemfile.lock>
+#   playbooks/gems/add-tiers detections/<project>-<timestamp>.json <project> <commit> <project.json> <clone> <advisory database>
 #
-# project.json is the project's own settings, as worker/project-config read them from main.
+# project.json is the project's own settings, as worker/project-config read them from main. The
+# clone and the advisory database are the ones trusted code fetched.
 #
-# The facts came from a worker container. Three things are added here, on the trusted side. The
-# project's name goes on the file and in front of every key, so a container can't say its
+# The file came from a worker container. First it is checked against what trusted code can find
+# out for itself (check_detection.rb), and refused if it disagrees. Then three things are added.
+# The project's name goes on the file and in front of every key, so a container can't say its
 # findings belong to another project. And the tier is computed here, so the rule that decides
 # how much scrutiny a change gets is never run by the thing being scrutinized. So is which gems
 # go together, from the lockfile as it was cloned.
@@ -16,10 +18,24 @@
 require "json"
 require_relative "tier"
 require_relative "family"
+require_relative "check_detection"
 
-path, name, commit, settings, lockfile = ARGV
-abort "usage: playbooks/gems/add-tiers <detection.json> <project> <commit> <project.json> <Gemfile.lock>" unless lockfile
-detection = { "app" => name }.merge(JSON.parse(File.read(path)).except("app"))
+path, name, commit, settings, clone, advisories = ARGV
+abort "usage: playbooks/gems/add-tiers <detection.json> <project> <commit> <project.json> <clone> <advisory database>" unless advisories
+lockfile = File.join(clone, "Gemfile.lock")
+found = begin
+  JSON.parse(File.read(path))
+rescue JSON::ParserError
+  abort "refusing the detection: the detector didn't print JSON"
+end
+checked = begin
+  CheckDetection.call(found, lock: File.read(lockfile), gemfile: File.read(File.join(clone, "Gemfile")),
+                             advisories: CheckDetection.advisory_db(advisories), releases: CheckDetection.rubygems)
+rescue CheckDetection::Refused => e
+  File.delete(path) # nothing is decided from a detection that was refused
+  abort "refusing the detection: #{e.message}"
+end
+detection = { "app" => name }.merge(checked)
 project = JSON.parse(File.read(settings))
 families = Family.all(File.read(lockfile))
 # A name on `alone` that is no gem in the lockfile holds nothing back, and would say nothing.
