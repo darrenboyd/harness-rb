@@ -39,7 +39,26 @@ module Decide
 
   module_function
 
-  def call(candidates:, pulls:, ledger:, now: Time.now)
+  # allowance: how many pieces of work (attempts and redos) the job will do this turn.
+  #
+  # A pull request is closed for a newer version only when that version is worked on in this
+  # turn: whether it is can't be known until everything else is decided, the batch, the cap and
+  # the job's allowance included. So it is decided twice where it has to be. Any such pull
+  # request whose newer version turns out not to be among the work is left open, and the
+  # decisions are made again with it open, since an open pull request takes a place under the cap.
+  def call(candidates:, pulls:, ledger:, now: Time.now, allowance: 2)
+    left_open = []
+    loop do
+      decisions = decide(candidates, pulls, ledger, now, left_open)
+      worked = decisions.select { |d| %i[refresh attempt].include?(d.action) }.first(allowance).flat_map(&:names)
+      unreplaced = decisions.select { |d| d.action == :close && d.newer && (d.names - worked).any? }.map(&:pull)
+      return decisions if unreplaced.empty?
+
+      left_open += unreplaced
+    end
+  end
+
+  def decide(candidates, pulls, ledger, now, left_open)
     open_pulls = pulls.select { |p| p[:state] == "open" }
 
     # A pull request main has overtaken is closed: main already has every version it proposes,
@@ -55,7 +74,7 @@ module Decide
 
     # So is one for a version that is no longer the one on offer: a newer release has taken its
     # place as the target, and that is what gets proposed now, in the place this one frees.
-    stale = open_pulls.to_h { |p| [p, newer_than(p, candidates, pulls, open_pulls - [p], ledger, now)] }.compact
+    stale = open_pulls.reject { |p| left_open.include?(p[:number]) }.to_h { |p| [p, newer_than(p, candidates, pulls, open_pulls - [p], ledger, now)] }.compact
     open_pulls -= stale.keys
     close += stale.map do |p, newer|
       Decision.new(p[:moves].map { |name| { "name" => name } }, :close, "##{p[:number]}: a newer version is out (#{newer.join(", ")})", p[:number], nil, nil, newer)

@@ -112,7 +112,8 @@ one waits a week.
 - **If main moves:** the pull request is brought up to date, or done again where main's change
   could matter; closed if main already has it. **If a newer version becomes the target,** the
   pull request is closed with a note saying which, and the newer one is proposed in its place
-  first, provided it can be attempted that day. **If another routine gem appears,** the
+  first. It is closed only in a job that works on the newer one: while the cap, the batch or
+  the job's allowance holds the newer one back, the older one stays open. **If another routine gem appears,** the
   batch is done again to include it. A branch someone else has pushed to is always left alone.
 
 ## Tried on the history
