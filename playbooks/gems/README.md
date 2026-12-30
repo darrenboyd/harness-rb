@@ -54,6 +54,9 @@ back to updating by hand. That is what the batch is for.
 | Rails and its parts; a gem on the project's `sensitive` list | Reported only | Green checks say too little |
 | Held by the cooldown, the `Gemfile` or another gem | Nothing, and the reason shown | It can't move yet |
 
+Only the `development` and `test` groups count as "only development or test loads". A gem in
+any other group, or in none, is treated as a runtime gem.
+
 A family joins the batch only if every member is routine. Otherwise it stays one separate pull
 request.
 

@@ -15,7 +15,11 @@
 module Tier
   RAILS = %w[rails railties actioncable actionmailbox actionmailer actionpack actiontext actionview
              activejob activemodel activerecord activestorage activesupport].freeze
-  RUNTIME_GROUPS = %w[default production].freeze
+  # The only groups that lower a tier. Any other group, or none, is treated as runtime: a gem in
+  # a group these rules haven't heard of ("staging", "worker") may well run in production.
+  NOT_RUNTIME_GROUPS = %w[development test].freeze
+
+  def self.runtime?(groups) = groups.to_a.empty? || (groups - NOT_RUNTIME_GROUPS).any?
 
   # Returns [tier, reasons], or [nil, [why]] when there is nothing to attempt.
   def self.for(candidate, sensitive: [])
@@ -23,7 +27,7 @@ module Tier
     return [3, ["part of Rails"]] if RAILS.include?(candidate["name"])
     return [3, ["on this project's sensitive list"]] if sensitive.include?(candidate["name"])
 
-    runtime = (candidate["groups"] & RUNTIME_GROUPS).any?
+    runtime = runtime?(candidate["groups"])
     where = runtime ? "runtime" : "development or test only"
     tier = case candidate["distance"]
     when "major" then 2
