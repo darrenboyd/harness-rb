@@ -90,11 +90,16 @@ one waits a week.
 ## The change
 
 - **May touch:** `Gemfile.lock`. A repair may also touch `app/`, `lib/` and `config/`. Never
-  specs, CI, `bin/`, the linter's settings or `.harness.yml`.
+  specs, CI, `bin/`, the linter's settings or `.harness.yml`, and never a link or a submodule.
+- **What changed is read by the gate, not by the worker:** the worker's diff is applied to the
+  gate's own clean copy, and the gate's git says which files differ and what the lockfile
+  became. A diff that doesn't apply is a refusal.
 - **Expected alongside the plan:** gems a planned one requires, and gems that depend on a
   planned one. Anything else that moved is a refusal.
 - **Read from the lockfile, not taken on trust:** how big each step was. A gem let through at a
-  low tier as a patch that moved by more is a refusal.
+  low tier as a patch that moved by more is a refusal. A gem locked for several platforms is
+  judged by the furthest any of them went, and must end at one version on all of them.
+- **Lines of a gem that didn't move:** its requirements and its checksum stay as they were.
 - **Raises the tier once seen:** a required gem moved a major version; a dependent gem had to
   move; a model changed application code. A batch raised this way opens as a draft
   and says why.

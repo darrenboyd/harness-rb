@@ -155,7 +155,7 @@ merge is a few lines in the app.
 | Detector | `playbooks/gems/detect`, `playbooks/gems/detector.rb`, `app/models/pull_changes.rb` |
 | Dispatcher | `app/models/gem_job.rb`, `run.rb`, `work_item.rb`, `budget.rb`, `kill_switch.rb`; `playbooks/gems/decide.rb` |
 | Worker | `worker/`, `playbooks/gems/attempt`, `playbooks/gems/repair` |
-| Gate | `gate/guard`, `gate/propose`, `gate/github_app.rb`, `gate/pulls.rb`; `playbooks/gems/guards.rb` |
+| Gate | `gate/read-change`, `gate/guard`, `gate/propose`, `gate/github_app.rb`, `gate/pulls.rb`; `playbooks/gems/guards.rb` |
 | Record | `app/views`, `app/models/job_record.rb`, `run_event.rb`, `track_record.rb`; the files under `runs/` |
 
 ## Where the map is simpler than the truth

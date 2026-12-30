@@ -1,0 +1,17 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Apply a run's diff to this side's clean clone and record what git says it changes, as
+# change.json beside the diff. The guards read that, and never the worker's own text.
+#
+#   gate/read-change <clean clone> runs/<id>
+
+require "json"
+require_relative "read_change"
+
+repo, run = ARGV
+abort "usage: gate/read-change <clean clone> <run directory>" unless repo && run
+
+change = ReadChange.call(repo: repo, diff: "#{run}/changes.diff")
+File.write("#{run}/change.json", "#{JSON.pretty_generate(change)}\n")
+puts change["applies"] ? "change: #{change["files"].size} file(s)" : "change: the diff does not apply to a clean copy: #{change["error"]}"
