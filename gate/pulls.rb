@@ -47,9 +47,22 @@ module HarnessPulls
       by_model: (body.match?(/^Run `\S+` · agent, /) if body.match?(/^Run `/)) }
   end
 
-  # Every pull request the harness opened, as the list gives them: one request.
+  # Every pull request the harness opened, as the list gives them. GitHub lists a repository's
+  # pull requests a page at a time, everyone's together, so every page is read: these are the
+  # harness's memory of what it proposed and what a person turned down, and a page not read is
+  # a pull request forgotten. A repository with more than the limit stops the work and says so.
+  PAGE = 100
+  MOST_PAGES = 50
+
   def list(get)
-    get.("pulls?state=all&per_page=100").select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }.map { |p| parse(p) }
+    all = []
+    (1..MOST_PAGES + 1).each do |number|
+      page = get.("pulls?state=all&per_page=#{PAGE}&page=#{number}")
+      raise "more than #{PAGE * MOST_PAGES} pull requests: too many to read, and reading only some would forget the rest" if number > MOST_PAGES
+      all.concat(page)
+      break if page.size < PAGE # a page that isn't full is the last
+    end
+    all.select { |p| p.dig("head", "ref").start_with?(BRANCH_PREFIX) }.map { |p| parse(p) }
   end
 
   # Every harness pull request. For each open one: how many commits main has that it lacks, and
