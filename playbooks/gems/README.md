@@ -96,6 +96,8 @@ one waits a week.
   became. A diff that doesn't apply is a refusal.
 - **Expected alongside the plan:** gems a planned one requires, and gems that depend on a
   planned one. Anything else that moved is a refusal.
+- **Never, whatever requires it:** Rails, its parts, or a gem on the project's `sensitive` list.
+  An upgrade that can only be made by moving one of those is refused and left for a person.
 - **Read from the lockfile, not taken on trust:** how big each step was. A gem let through at a
   low tier as a patch that moved by more is a refusal. A gem locked for several platforms is
   judged by the furthest any of them went, and must end at one version on all of them.

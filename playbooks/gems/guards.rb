@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require_relative "tier"
 
 # Guards: rules a proposed gem upgrade has to satisfy, checked on the trusted side from the diff
 # the container left. The checks (rspec and the rest) say the app still works. The guards say the
@@ -30,7 +31,10 @@ module Guards
 
   module_function
 
-  def check(change:, plan:, mode: :attempt)
+  # sensitive: the project's own list of gems that are only ever reported, as the trusted side
+  # read it from main for this run. nil means it wasn't read, and then nothing passes.
+  def check(change:, plan:, sensitive:, mode: :attempt)
+    report_only = Tier::RAILS + sensitive.to_a
     applies = change["applies"] == true
     listed = applies ? change.fetch("files") : []
     files = listed.map { |f| f["path"] }
@@ -70,6 +74,10 @@ module Guards
       guard("every gem is locked at one version, on every platform", moves.select { |m| m[:mixed] }) { |bad| "more than one version: #{bad.map { |m| m[:name] }.join(", ")}" },
       guard("only gems that moved have other lines changed", stray_lines(lock_diff, moves)) { |bad| "changed without moving: #{bad.first(3).join(" | ")}" },
       guard("every other gem that moved is tied to a planned one", moves.select { |m| m[:why] == "unexplained" }) { |bad| "unexplained: #{bad.map { |m| "#{m[:name]} #{m[:from]} -> #{m[:to]}" }.join(", ")}" },
+      # The tier rules keep Rails and the project's sensitive gems out of every plan. A planned
+      # gem can still require one of them to move, and bundler will oblige. Whatever the reason,
+      # a gem that is only reported doesn't move in a proposal.
+      guard("no gem that is only reported moved", sensitive.nil? ? ["the project's sensitive list was not read"] : moves.select { |m| report_only.include?(m[:name]) }.map { |m| "#{m[:name]} #{m[:from] || "(new)"} -> #{m[:to] || "(removed)"}" }) { |bad| bad.join(", ") },
       guard("no gem went backwards", moves.select { |m| m[:from] && m[:to] && Gem::Version.new(m[:to]) < Gem::Version.new(m[:from]) }) { |bad| "downgraded: #{bad.map { |m| m[:name] }.join(", ")}" },
       # The tier came from the size of step the worker reported. Here the size is read from the
       # lockfile itself: a gem let through at a low tier as a patch must have moved by a patch.

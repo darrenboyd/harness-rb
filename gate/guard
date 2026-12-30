@@ -13,7 +13,9 @@ mode = (ARGV[1] || "attempt").to_sym
 # What the diff changes, as this side's own git read it (gate/read-change). Without that record
 # nothing is known about the change, and nothing passes.
 change = File.exist?("#{run}/change.json") ? JSON.parse(File.read("#{run}/change.json")) : { "applies" => false, "error" => "the change was never read on this side" }
-verdict = Guards.check(change: change, plan: JSON.parse(File.read("#{run}/plan.json")), mode: mode)
+# The project's own settings, as the trusted side read them from main before the container existed.
+project = File.exist?("#{run}/project.json") ? JSON.parse(File.read("#{run}/project.json")) : {}
+verdict = Guards.check(change: change, plan: JSON.parse(File.read("#{run}/plan.json")), sensitive: project["sensitive"], mode: mode)
 File.write("#{run}/guards.json", "#{JSON.pretty_generate(verdict)}\n")
 
 puts "guards: #{verdict[:passed] ? "all passed" : "FAILED"}   tier #{verdict[:tier]}#{verdict[:tier_raised_because].any? ? " (raised: #{verdict[:tier_raised_because].join("; ")})" : ""}"
