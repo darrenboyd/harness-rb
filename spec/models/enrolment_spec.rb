@@ -76,6 +76,18 @@ RSpec.describe Enrolment do
     end
   end
 
+  it "says what the worker image was built with" do
+    expect(enrolment.checks.last.detail).to eq("harness-worker:shop is on the worker machine, with Ruby 3.4.7")
+  end
+
+  context "when the image was built with system packages" do
+    let(:image) { ->(_tag) { [ true, "RUBY_VERSION=3.4.7\nHARNESS_PACKAGES=libvips42 libheif1\n" ] } }
+
+    it "names them too" do
+      expect(enrolment.checks.last.detail).to eq("harness-worker:shop is on the worker machine, with Ruby 3.4.7, libvips42, and libheif1")
+    end
+  end
+
   context "when the worker machine has no image for the repo" do
     let(:image) { ->(_tag) { [ false, "Error response from daemon: No such image: harness-worker:shop\n" ] } }
 

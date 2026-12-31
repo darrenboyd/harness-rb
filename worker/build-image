@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # Build the worker image for one project, on the worker machine.
 #
-#   worker/build-image <project> <ruby version>      e.g. worker/build-image shop 3.4.7
+#   worker/build-image <project> <ruby version> [package ...]
+#
+#   worker/build-image shop 3.4.7
+#   worker/build-image gallery 3.4.7 libvips-dev     # its gems need a system library
 #
 # The project is the repository's name: runs for owner/shop use the image harness-worker:shop.
 # The Ruby version is the one the project itself runs on (.ruby-version or .tool-versions).
-# Build it again when the project changes its Ruby version.
+# A package is a Debian package the project's gems need to build or load, beyond what every
+# worker image has (worker/Dockerfile). Which ones a project gets is for whoever runs the
+# harness to say, here, and not for the project's own settings: they change what a worker is.
+# Build it again when the project changes its Ruby version or needs another package, naming
+# every package again: bin/rails harness:enrol shows what the image was built with.
 set -euo pipefail
-project="${1:?usage: worker/build-image <project> <ruby version>}"
-ruby="${2:?usage: worker/build-image <project> <ruby version>}"
+usage="usage: worker/build-image <project> <ruby version> [package ...]"
+project="${1:?$usage}"
+ruby="${2:?$usage}"
+shift 2
+for package in "$@"; do
+  [[ "$package" =~ ^[a-z0-9][a-z0-9.+-]+$ ]] || { echo "not a package name: $package" >&2; exit 2; }
+done
 : "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
 export DOCKER_HOST="$HARNESS_DOCKER_HOST"
-docker build --build-arg "RUBY_VERSION=$ruby" -t "harness-worker:$project" "$(dirname "$0")"
+docker build --build-arg "RUBY_VERSION=$ruby" --build-arg "PACKAGES=$*" -t "harness-worker:$project" "$(dirname "$0")"
