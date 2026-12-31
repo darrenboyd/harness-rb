@@ -49,10 +49,10 @@ upgrade followed from start to finish, and where each part is in the code.
 Assume the worker is hostile: it runs code from the internet, and sometimes an agent that has
 read text from the internet.
 
-- **A worker holds no credential that can push.** It gets a copy of the repository and, for a
-  repair, an API key of its own with its own spending limit.
-- **A worker can reach two things:** the gem index and the model's API, through a proxy that logs
-  every request.
+- **A worker holds no credential of any kind.** It gets a copy of the repository. For a repair,
+  its calls to the model go through a proxy that adds the key.
+- **A worker can reach two things:** the gem index, to read, and for a repair the model's API,
+  through proxies that see and log every request.
 - **A worker runs under a Docker daemon owned by an unprivileged user,** not the machine's own.
 - **The agent's report is a claim.** The evidence is the checks run by code it doesn't control,
   and above all your own CI on the pull request.

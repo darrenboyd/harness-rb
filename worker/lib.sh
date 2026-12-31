@@ -21,15 +21,16 @@ harness_begin() {
   mkdir -p "$out"
   container="harness-$run_id"
   database="harness-pg-$run_id"
+  model="harness-model-$run_id"
   clone="$(mktemp -d)"
   # However this ends, killed at its time limit included: no containers and no clone left behind.
-  trap 'rm -rf "$clone"; docker rm -f -v "$container" "$database" >/dev/null 2>&1 || true' EXIT
+  trap 'rm -rf "$clone"; docker rm -f -v "$container" "$database" "$model" >/dev/null 2>&1 || true' EXIT
 }
 
-# harness_container [with-api-key]: a fresh clone, made here with the bot's read-only token so the
+# harness_container [with-model]: a fresh clone, made here with the bot's read-only token so the
 # worker never sees a GitHub credential, copied into a container that exists for this run only. The container joins
-# harness-net, an internal network whose one way out is a proxy with a short list of hosts. It is
-# given the model API key only when asked, and by name, so the value never appears in a command.
+# harness-net, an internal network whose one way out is a proxy. It is never given a key. When
+# asked, the run gets the model's door: a second proxy, for this run only, that holds the key.
 harness_container() {
   "$harness_root/gate/clone" "$clone/repo" --depth 1
   git -C "$clone/repo" rev-parse HEAD > "$out/base-commit"
@@ -45,17 +46,26 @@ harness_container() {
     git -C "$clone/repo" -c user.name=harness -c user.email=harness@localhost commit --quiet -m "Planted for a harness test"
     echo "$HARNESS_PLANT" > "$out/planted"
   fi
-  # The two doors of the proxy (worker/proxy/squid.conf): a tunnel to the model's API, and the
-  # gem registry to read from. Bundler is told to use the second in place of rubygems.org.
-  local proxy=http://harness-proxy:3128 registry=http://harness-proxy:3129 key=()
-  [ "${1:-}" = with-api-key ] && key=(-e ANTHROPIC_API_KEY)
-  ANTHROPIC_API_KEY="${HARNESS_WORKER_API_KEY:-}" \
-    docker run -d --name "$container" --network harness-net "${key[@]}" \
-      -e HTTPS_PROXY="$proxy" -e HTTP_PROXY="$proxy" -e https_proxy="$proxy" -e http_proxy="$proxy" \
-      -e NO_PROXY=localhost,127.0.0.1,harness-proxy -e no_proxy=localhost,127.0.0.1,harness-proxy \
-      -e "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$registry" -e HARNESS_REGISTRY="$registry" \
-      -e PGHOST="$database" -e PGUSER=postgres -e PGPASSWORD=postgres \
-      "${HARNESS_IMAGE:-harness-worker:${HARNESS_REPO#*/}}" sleep infinity >/dev/null
+  # The proxy (worker/proxy/squid.conf) refuses everything but reads of the gem registry.
+  # Bundler is told to use that door in place of rubygems.org.
+  local proxy=http://harness-proxy:3128 registry=http://harness-proxy:3129
+  local direct=localhost,127.0.0.1,harness-proxy ask=()
+  # The model's door (worker/proxy/model.conf). The key goes to it by name, so the value never
+  # appears in a command, and the worker is given a word in the key's place: Claude Code won't
+  # start without one, and the door drops whatever arrives.
+  if [ "${1:-}" = with-model ]; then
+    MODEL_KEY="${HARNESS_WORKER_API_KEY:?set it: the key for the model, given only to that door}" \
+      docker run -d --name "$model" --network bridge -e MODEL_KEY --entrypoint model-door harness-proxy >/dev/null
+    docker network connect harness-net "$model"
+    direct="$direct,$model"
+    ask=(-e ANTHROPIC_BASE_URL="http://$model:3130" -e ANTHROPIC_API_KEY=held-by-the-proxy)
+  fi
+  docker run -d --name "$container" --network harness-net "${ask[@]}" \
+    -e HTTPS_PROXY="$proxy" -e HTTP_PROXY="$proxy" -e https_proxy="$proxy" -e http_proxy="$proxy" \
+    -e NO_PROXY="$direct" -e no_proxy="$direct" \
+    -e "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/=$registry" -e HARNESS_REGISTRY="$registry" \
+    -e PGHOST="$database" -e PGUSER=postgres -e PGPASSWORD=postgres \
+    "${HARNESS_IMAGE:-harness-worker:${HARNESS_REPO#*/}}" sleep infinity >/dev/null
   docker cp "$clone/repo/." "$container:/home/worker/repo"
   docker exec -u root "$container" chown -R worker:worker /home/worker/repo
   # Hand over the harness's copy of the gem index, so bundler fetches only what is new.
@@ -108,8 +118,9 @@ harness_collect() {
   "$harness_root/gate/read-change" "$clone/repo" "$out" > "$out/change.txt" 2>&1 || true
 }
 
-# harness_network_log: everything this run tried to reach, allowed or denied, from the proxy's log.
+# harness_network_log: everything this run tried to reach, allowed or denied, from the proxy's
+# log, and from the log of the model's door if the run had one.
 harness_network_log() {
-  docker exec harness-proxy cat /var/log/squid/access.log 2>/dev/null |
+  { docker exec harness-proxy cat /var/log/squid/access.log; docker exec "$model" cat /var/log/squid/access.log; } 2>/dev/null |
     awk -v from="$started" '$1 >= from {print $4, $6, $7}' > "$out/network.txt" || true
 }

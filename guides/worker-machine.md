@@ -106,17 +106,21 @@ The role that serves the pages gets neither.
 
     worker/network-up
 
-This makes `harness-net`, an internal network, and starts `harness-proxy`, the only container
-attached to both it and the outside. What a worker may reach is in `worker/proxy/squid.conf`,
-and the proxy has two doors:
+This makes `harness-net`, an internal network, and starts `harness-proxy`, the one lasting
+container attached to both it and the outside. What a worker may reach is in
+`worker/proxy/squid.conf`:
 
-- **A tunnel to the Anthropic API.** The proxy can't see inside a tunnel, so only a host the
-  worker must speak to directly is listed.
 - **The gem registry, read-only.** The worker asks the proxy in plain HTTP and the proxy asks
   rubygems.org, passing on only reads. A worker can install gems and can't publish one.
+- **Nothing else.** There are no tunnels, because the proxy can't see inside one. Whatever
+  else a worker asks for is refused and recorded.
 
-Add a host only when a project can't be worked on without it, and run `worker/network-up`
-again after editing the file.
+A run that needs the model gets a second proxy from the same image, for that run only: the
+model's door (`worker/proxy/model.conf`). It holds the API key and the worker doesn't. It
+passes on only message calls, dropping whatever key a request came with and adding its own.
+
+Open another door only when a project can't be worked on without it, as one the proxy can see
+through, and run `worker/network-up` again after editing either file.
 
 **9. Check the machine.**
 
@@ -135,8 +139,12 @@ It changes nothing. It should end with "every check passed":
       ok    harness-proxy is running
     from a container on harness-net
       ok    nothing direct to the internet
-      ok    rubygems.org through the proxy
-      ok    api.anthropic.com through the proxy
+      ok    the gem registry can be read through the proxy
+      ok    nothing can be sent to the gem registry
+      ok    no tunnel to rubygems.org, which the proxy couldn't see inside
+      ok    no tunnel to api.anthropic.com either
+      ok    the model's door passes a message call on to the API
+      ok    the model's door refuses any other call
       ok    a host that isn't listed is refused by the proxy
       ok    the machine itself (192.0.2.10) is not reachable directly
       ok    the machine itself (192.0.2.10) is refused by the proxy
@@ -196,7 +204,8 @@ and remove the machine's line from the job role's known hosts.
   by default, and the scripts set none. A worker can use the whole machine until its time limit
   ends it. Don't share the machine with anything that can't tolerate that.
 - **No disk quota.** Old images and build layers accumulate under `/home/harness`.
-- **The proxy limits where a worker can connect, not what it sends.** A worker can send
-  anything it holds to an allowed host. It holds a copy of the repository and, for a repair,
-  the worker API key, which is why that key is the harness's own with its own spending limit.
+- **During a repair, a worker can spend.** It holds no key, but anything running in it can ask
+  the model's door for a message, on the harness's account, until the run's time limit. That
+  is why the key is the harness's own, with its own spending limit. What a worker sends that
+  way reaches only that account.
 - **Rootless is slower.** Networking is in user space.

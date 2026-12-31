@@ -3,7 +3,7 @@
 # project, at that project's Ruby version (worker/build-image).
 #
 # What is deliberately NOT in here: the repo (each run gets a fresh clone copied in), any git or
-# GitHub credential, any app secret, and the Anthropic API key (passed at run time, to that run).
+# GitHub credential, any app secret, and the Anthropic API key (a worker never holds it).
 
 # The same base a Rails app's own Dockerfile uses, at the project's Ruby version.
 ARG RUBY_VERSION

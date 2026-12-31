@@ -71,9 +71,10 @@ ways out are kept few and narrow:
 
 - **The gem registry** can be read and not written to. The proxy sees each request and passes
   on only reads, so a worker can install a gem and can't publish one.
-- **The model's API** is a tunnel the proxy can't see inside. It is the one way out left open:
-  a worker told to use someone else's key could send them what it has read. Closing it means
-  the worker holding no key at all, with the proxy adding it. That isn't built.
+- **The model's API** is reached only during a repair, through a proxy that holds the key. The
+  worker holds none. The proxy passes on only message calls, drops whatever key a request came
+  with and adds the harness's own. So a worker can't leak the key, and can't use someone
+  else's to send them what it has read: what it sends reaches only the harness's own account.
 - **Its summary** reaches the pull request as a short piece of code, in the project's own
   repository, where everyone who can read it can already read the code.
 - **Text from outside** (a changelog, a check's output) is given to the model between markers
@@ -123,11 +124,11 @@ The harness runs as two processes, and the work runs in containers.
 |---|---|---|---|---|
 | The pages | yes | no | no | no |
 | The jobs: dispatcher and gate | no | yes | yes | yes |
-| A worker | no | no | only for a repair | no |
+| A worker | no | no | no | no |
 
 So taking over a worker gets you a copy of the code and the chance to propose a bad diff, which the
-gate, CI and a person then see. During a repair it also gets you a model key with its own
-spending limit.
+gate, CI and a person then see. During a repair it also lets you spend on the model, through
+the proxy that holds the key, up to that key's own spending limit and the run's time limit.
 
 ## How the parts talk
 
