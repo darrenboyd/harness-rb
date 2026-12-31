@@ -158,6 +158,9 @@ have asked for, allowed or refused:
 
     worker/build-image shop 3.4.7
 
+If a project's gems need a system library the image lacks (an image library, say), name the
+Debian packages after the version: `worker/build-image gallery 3.4.7 libvips-dev`.
+
 Then enrol the project (`bin/rails harness:enrol REPO=acme/shop`), which checks the image is there.
 
 ## Removing it

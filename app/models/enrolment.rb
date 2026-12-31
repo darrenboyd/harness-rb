@@ -103,7 +103,9 @@ class Enrolment
     tag = "harness-worker:#{repo}"
     found, said = @image.(tag)
     ruby = said[/^RUBY_VERSION=(.+)$/, 1]
-    if found then Check.new("worker image", true, "#{tag} is on the worker machine#{", with Ruby #{ruby}" if ruby}")
+    packages = said[/^HARNESS_PACKAGES=(.+)$/, 1].to_s.split
+    built = [ ("Ruby #{ruby}" if ruby), *packages ].compact
+    if found then Check.new("worker image", true, "#{tag} is on the worker machine#{", with #{built.to_sentence}" if built.any?}")
     elsif said.match?(/no such image/i) then Check.new("worker image", false, "#{tag} is not on the worker machine: build it with worker/build-image #{repo} <the project's Ruby version>")
     else Check.new("worker image", false, "couldn't look for #{tag}: #{said.strip.lines.last.to_s.strip}")
     end
