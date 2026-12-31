@@ -8,7 +8,7 @@ require "tmpdir"
 # Runs worker/remove against a stand-in for the docker command, which answers from what a test says
 # is on the daemon and writes down everything it was told to remove.
 class RemoveTest < Minitest::Test
-  OURS = %w[harness-proxy harness-a20261215-234728 harness-pg-a20261215-234728 harness-r20261212-004341 harness-detect-20261215-234427].freeze
+  OURS = %w[harness-proxy harness-a20261215-234728 harness-pg-a20261215-234728 harness-r20261212-004341 harness-model-r20261212-004341 harness-detect-20261215-234427].freeze
   NOT_OURS = %w[harness-web-963531aaa6d5 harness-job-963531aaa6d5 harness-postgres harness-proxy-old my-harness-proxy shop-web-1].freeze
 
   DOCKER = <<~'SH'

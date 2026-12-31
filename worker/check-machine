@@ -50,13 +50,23 @@ through() { inside "exec 3<>/dev/tcp/harness-proxy/3128 && printf 'CONNECT $1:$2
 # registry <method> <path>: a request to the proxy's door for the gem registry.
 registry() { inside "exec 3<>/dev/tcp/harness-proxy/3129 && printf '$1 $2 HTTP/1.1\r\nHost: rubygems.org\r\nContent-Length: 0\r\nConnection: close\r\n\r\n' >&3 && timeout 15 head -1 <&3" | grep -q " 200 "; }
 
+# door <method> <path>: the status a trial of the model's door gives. The trial door holds a
+# word in the key's place, so the API itself answers 401 to whatever the door passes on.
+door() { inside "exec 3<>/dev/tcp/harness-model-check/3130 && printf '$1 $2 HTTP/1.1\r\nHost: api.anthropic.com\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}' >&3 && timeout 15 head -1 <&3" | grep -q " $3 "; }
+docker rm -f -v harness-model-check >/dev/null 2>&1 || true
+trap 'docker rm -f -v harness-model-check >/dev/null 2>&1 || true' EXIT
+docker run -d --name harness-model-check --network bridge -e MODEL_KEY=not-a-key --entrypoint model-door harness-proxy >/dev/null 2>&1 &&
+  docker network connect harness-net harness-model-check >/dev/null 2>&1 && sleep 3
+
 echo "from a container on harness-net"
 [ -n "$address" ] || bad "the machine's address is known" "couldn't read it with: ip -4 route get 1.1.1.1"
 refuse "nothing direct to the internet" "a container reached 1.1.1.1:443 without the proxy" direct 1.1.1.1 443
 expect "the gem registry can be read through the proxy" "the proxy's registry door did not answer: run worker/network-up, and check the machine's own way out" registry GET /api/v1/versions/rake.json
 refuse "nothing can be sent to the gem registry" "the proxy passed a POST on to rubygems.org: check worker/proxy/squid.conf" registry POST /api/v1/gems
 refuse "no tunnel to rubygems.org, which the proxy couldn't see inside" "the proxy allowed a tunnel to rubygems.org:443" through rubygems.org 443
-expect "api.anthropic.com through the proxy" "the proxy did not allow api.anthropic.com:443" through api.anthropic.com 443
+refuse "no tunnel to api.anthropic.com either" "the proxy allowed a tunnel to api.anthropic.com:443" through api.anthropic.com 443
+expect "the model's door passes a message call on to the API" "a trial door did not reach api.anthropic.com: run worker/network-up, and check the machine's own way out" door POST /v1/messages 401
+expect "the model's door refuses any other call" "a trial door passed on a request that isn't a message call: check worker/proxy/model.conf" door GET /v1/models 403
 refuse "a host that isn't listed is refused by the proxy" "the proxy allowed example.com:443" through example.com 443
 refuse "the machine itself ($address) is not reachable directly" "a container reached $address:$port without the proxy" direct "$address" "$port"
 refuse "the machine itself ($address) is refused by the proxy" "the proxy allowed $address:$port" through "$address" "$port"

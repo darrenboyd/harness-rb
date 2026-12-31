@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Remove whatever a run left running on the worker machine: its worker container and its database container.
+# Remove whatever a run left running on the worker machine: its worker container, its database
+# container and its door to the model.
 #
 #   worker/cleanup <run id>
 #
@@ -10,4 +11,4 @@ set -euo pipefail
 : "${HARNESS_DOCKER_HOST:?set HARNESS_DOCKER_HOST: the Docker daemon that runs worker containers, such as ssh://harness@worker-machine}"
 export DOCKER_HOST="$HARNESS_DOCKER_HOST"
 [[ "$1" =~ ^[ar][0-9]{8}-[0-9]{6}$ ]] || { echo "not a run id: $1" >&2; exit 2; }
-docker rm -f -v "harness-$1" "harness-pg-$1" 2>&1 | grep -v 'No such container' || true
+docker rm -f -v "harness-$1" "harness-pg-$1" "harness-model-$1" 2>&1 | grep -v 'No such container' || true

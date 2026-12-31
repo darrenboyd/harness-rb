@@ -23,10 +23,10 @@ esac
 security="$(docker info --format '{{.SecurityOptions}}')" || { echo "no answer from $HARNESS_DOCKER_HOST" >&2; exit 1; }
 [[ "$security" == *rootless* ]] || { echo "$HARNESS_DOCKER_HOST runs as root, so it isn't the workers' daemon. Nothing was removed." >&2; exit 1; }
 
-mapfile -t containers < <(docker ps -a --format '{{.Names}}' | grep -E '^harness-(proxy|(detect-|pg-)?[ar]?[0-9]{8}-[0-9]{6})$' | sort || true)
+mapfile -t containers < <(docker ps -a --format '{{.Names}}' | grep -E '^harness-(proxy|(detect-|pg-|model-)?[ar]?[0-9]{8}-[0-9]{6})$' | sort || true)
 mapfile -t networks < <(docker network ls --format '{{.Name}}' | grep -x 'harness-net' || true)
 mapfile -t images < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^harness-(worker|proxy):' | sort || true)
-mapfile -t runs < <(printf '%s\n' "${containers[@]}" | grep -E '^harness-(pg-)?[ar][0-9]{8}-[0-9]{6}$' || true)
+mapfile -t runs < <(printf '%s\n' "${containers[@]}" | grep -E '^harness-(pg-|model-)?[ar][0-9]{8}-[0-9]{6}$' || true)
 
 list() { local what="$1"; shift; echo "$what: ${#}"; [ "$#" = 0 ] || printf '  %s\n' "$@"; }
 echo "on $HARNESS_DOCKER_HOST"

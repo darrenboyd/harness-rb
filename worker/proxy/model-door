@@ -1,0 +1,9 @@
+#!/bin/bash
+# Start the model's door (model.conf) with the key from the environment.
+set -euo pipefail
+: "${MODEL_KEY:?the key to add to each request}"
+[[ "$MODEL_KEY" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "MODEL_KEY has characters a key doesn't" >&2; exit 2; }
+( umask 077; printf 'request_header_add X-Api-Key "%s" all\n' "$MODEL_KEY" > /run/model-key.conf )
+chown proxy /run/model-key.conf
+unset MODEL_KEY
+exec entrypoint.sh -f /etc/squid/model.conf -NYC
