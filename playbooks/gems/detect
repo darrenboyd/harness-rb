@@ -53,7 +53,8 @@ playbooks/gems/gem-index "$container" || true
 # Kept with the run records, outside the code when deployed (HARNESS_DATA).
 mkdir -p "${HARNESS_DATA:-.}/detections"
 out="${HARNESS_DATA:-.}/detections/$project-$stamp.json"
-docker exec "$container" ruby /home/worker/detector.rb > "$out"
+# A detection that failed leaves no file: a half-written one would read as a list of nothing.
+docker exec "$container" ruby /home/worker/detector.rb > "$out" || { rm -f "$out"; echo "the detector failed, so nothing was detected" >&2; exit 1; }
 
 playbooks/gems/add-tiers "$out" "$project" "$commit" "$work/project.json" "$work/repo" "$work/advisories"
 echo "-> $out"

@@ -51,9 +51,17 @@ end
 
 # What is behind: `bundle outdated`, one gem per line. That is every gem with a newer release,
 # whether or not anything can be done about it.
+#
+# A listing that failed must not read as "nothing is behind". Bundler exits 0 when nothing is
+# listed and 1 when something is; any other exit, or a 1 that lists no gem, is a failure (the
+# registry couldn't be read, say), and detection stops there.
 listed = lambda do |*options|
-  out, = Open3.capture2e("bundle", "outdated", "--parseable", *options)
-  out.scan(/^(\S+) \(newest (\S+?), installed (\S+?)[,)]/).to_h { |name, newest, installed| [name, [newest, installed]] }
+  out, status = Open3.capture2e("bundle", "outdated", "--parseable", *options)
+  found = out.scan(/^(\S+) \(newest (\S+?), installed (\S+?)[,)]/)
+  unless status.exitstatus == 0 || (status.exitstatus == 1 && found.any?)
+    abort "`bundle outdated #{options.join(" ")}` failed (exit #{status.exitstatus}), so what is behind isn't known:\n#{out.lines.last(5).join}"
+  end
+  found.to_h { |name, newest, installed| [name, [newest, installed]] }
 end
 outdated = listed.()
 # What can move, and to which version: the same question put to bundler's resolver (--strict),

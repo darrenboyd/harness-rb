@@ -55,7 +55,8 @@ harness_container() {
   # start without one, and the door drops whatever arrives.
   if [ "${1:-}" = with-model ]; then
     MODEL_KEY="${HARNESS_WORKER_API_KEY:?set it: the key for the model, given only to that door}" \
-      docker run -d --name "$model" --network bridge -e MODEL_KEY --entrypoint model-door harness-proxy >/dev/null
+      docker run -d --name "$model" --network bridge --sysctl net.ipv6.conf.all.disable_ipv6=1 \
+        -e MODEL_KEY --entrypoint model-door harness-proxy >/dev/null # IPv6 off, as in worker/network-up
     docker network connect harness-net "$model"
     direct="$direct,$model"
     ask=(-e ANTHROPIC_BASE_URL="http://$model:3130" -e ANTHROPIC_API_KEY=held-by-the-proxy)
