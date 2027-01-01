@@ -15,6 +15,10 @@ cd "$(dirname "$0")"
 docker network inspect harness-net >/dev/null 2>&1 || docker network create --internal harness-net >/dev/null
 docker build -q -t harness-proxy proxy >/dev/null
 docker rm -f -v harness-proxy >/dev/null 2>&1 || true
-docker run -d --name harness-proxy --restart unless-stopped --network bridge harness-proxy >/dev/null
+# IPv6 is off in the proxy: where the machine has no route for it, squid still tries the
+# registry's IPv6 addresses, counts each failure against the registry, and for a moment
+# answers every read with a 502.
+docker run -d --name harness-proxy --restart unless-stopped --network bridge \
+  --sysctl net.ipv6.conf.all.disable_ipv6=1 harness-proxy >/dev/null
 docker network connect harness-net harness-proxy
 echo "harness-net and harness-proxy are up on $HARNESS_DOCKER_HOST"
