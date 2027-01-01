@@ -21,7 +21,10 @@ class DetectorTest < Minitest::Test
       File.write("#{dir}/bundle", "#!/bin/sh\nprintf '%s' '#{output}'\nexit #{status}\n")
       File.write("#{dir}/bundle-audit", %(#!/bin/sh\necho '{"results":[]}'\n))
       File.chmod(0o755, "#{dir}/bundle", "#{dir}/bundle-audit")
-      env = { "BUNDLE_GEMFILE" => "#{dir}/Gemfile", "PATH" => "#{dir}:#{ENV["PATH"]}", "RUBYOPT" => nil, "BUNDLE_BIN_PATH" => nil, "RUBYLIB" => nil }
+      # The detector calls bundle-audit with Bundler's environment cleared, which puts back the
+      # PATH from before Bundler started. Both are set, so the stand-ins are found either way.
+      path = "#{dir}:#{ENV["PATH"]}"
+      env = { "BUNDLE_GEMFILE" => "#{dir}/Gemfile", "PATH" => path, "BUNDLER_ORIG_PATH" => path, "RUBYOPT" => nil, "BUNDLE_BIN_PATH" => nil, "RUBYLIB" => nil }
       Open3.capture3(env, RbConfig.ruby, DETECTOR, chdir: dir)
     end
   end
